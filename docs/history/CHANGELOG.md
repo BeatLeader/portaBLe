@@ -15,7 +15,7 @@ validate constants. The one exception is the acc reweighter (below), the only to
 - Accuracy on the 1,219 test maps: 809 wrong swing pairs (782 with the NJS), directions 5.6 degrees off (5.1). Against the
   replays of all maps: wrongly merged swings 3,459 -> 2,733, split ones 1,231 -> 1,103.
 - The cleaned parser is in too, with the `Refactor` fixes (wall durations).
-- `exp-nonjs.db` / `exp-nonjs-ar.db` against prod (4608 / 3944): pass median +0.1%, tech median the same (5-95%: -6% to
+- `db-20261212232418-3871.db` / `db-20261212232510-4471.db` (AR) against prod (4608 / 3944): pass median +0.1%, tech median the same (5-95%: -6% to
   +5%), stars within 0.5% on 98% of the maps, median player 596.4 -> 596.7 and 593.3 -> 593.5 (AR). 3-5 star maps' tech
   -3.5%, OneSaber's +3.6%.
 - Balance as prod's, so no constant changed: P75 worth RMS 0.0321 (AR 0.0219) both, every slope of the balance tuner within

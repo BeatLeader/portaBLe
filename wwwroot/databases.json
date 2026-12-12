@@ -23,12 +23,12 @@
     },
     {
       "Name": "Dev No NJS",
-      "FileName": "exp-nonjs.db",
+      "FileName": "db-20261212232418-3871.db",
       "Description": "Prod formula, parity model without NJS, notes grouped by time"
     },
     {
       "Name": "Dev No NJS Autoreweighted",
-      "FileName": "exp-nonjs-ar.db",
+      "FileName": "db-20261212232510-4471.db",
       "Description": "Prod formula, parity model without NJS, notes grouped by time (autoreweighted)"
     }
   ]
