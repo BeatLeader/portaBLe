@@ -10,9 +10,15 @@ public static class PublishCommands
 
     public static readonly Command[] All =
     {
-        new("import", "[nopipeline]", "Makes a new wwwroot/Database.db from wwwroot/dump.zip and rates it (nopipeline: keeps the dump's ratings)", Import),
-        new("upload", "[db]", "Uploads a database and its Top Scores cache to S3", Upload),
-        new("cache", "[db] [upload]", "Builds a database's Top Scores cache if it's out of date, and uploads it if asked", BuildCache),
+        new("import", new[] { Argument.Flag("nopipeline", "Keeps the dump's ratings and only rescores") }, "Makes a new wwwroot/Database.db from wwwroot/dump.zip and rates it (nopipeline: keeps the dump's ratings)", Import)
+        {
+            Warning = "Makes a new Database.db. The current one is renamed to Database-<date>.db.",
+        },
+        new("upload", new[] { Argument.Database }, "Uploads a database and its Top Scores cache to S3", Upload)
+        {
+            Warning = "Uploads the database to S3, publicly.",
+        },
+        new("cache", new[] { Argument.Database, Argument.Flag("upload", "Uploads it to S3 too") with { Warning = "Uploads the cache to S3, publicly." } }, "Builds a database's Top Scores cache if it's out of date, and uploads it if asked", BuildCache),
     };
 
     private static async Task Import(CommandArguments args)

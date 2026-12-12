@@ -12,6 +12,9 @@ await databases.UpdateSchemasAsync();
 
 builder.Services.AddSingleton(databases);
 builder.Services.AddRazorPages();
+#if LOCAL_PAGES
+portaBLe.Areas.Local.LocalPages.Add(builder);
+#endif
 var app = builder.Build();
 
 // What the slowest pages need, read in the background to be ready for the first visitor

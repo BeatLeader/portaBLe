@@ -1,11 +1,12 @@
-namespace portaBLe.Commands;
+using System.Diagnostics;
+using System.Text;
 
-public record Command(string Name, string Arguments, string Description, Func<CommandArguments, Task> Run);
+namespace portaBLe.Commands;
 
 // Runs a command instead of the website: dotnet run -c Release -- <command> [arguments]
 public static class CommandLine
 {
-    private static readonly (string Title, Command[] Commands)[] Sections =
+    public static readonly (string Title, Command[] Commands)[] Sections =
     {
         ("Ratings", RatingCommands.All),
         ("Stored data", StoredDataCommands.All),
@@ -14,6 +15,9 @@ public static class CommandLine
         ("Publishing", PublishCommands.All),
         ("Research (read only)", ResearchCommands.All),
     };
+
+    // Set by the website's Commands page to its process id, when it runs a command
+    public const string WebsiteProcessVariable = "PORTABLE_WEBSITE_PROCESS";
 
     // False when the arguments aren't for a command (the website's start with -)
     public static async Task<bool> TryRun(string[] args)
@@ -25,6 +29,8 @@ public static class CommandLine
             PrintHelp();
             return true;
         }
+
+        if (Environment.GetEnvironmentVariable(WebsiteProcessVariable) is string website) RunForWebsite(int.Parse(website));
 
         CommandArguments arguments;
         try
@@ -41,6 +47,25 @@ public static class CommandLine
         return true;
     }
 
+    // The output in UTF-8, as the website reads it. Stops with the website, or it would go on unseen.
+    private static void RunForWebsite(int processId)
+    {
+        static TextWriter Utf8(Stream stream) => TextWriter.Synchronized(new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true });
+        Console.SetOut(Utf8(Console.OpenStandardOutput()));
+        Console.SetError(Utf8(Console.OpenStandardError()));
+        // Its own thread: rating maps keeps the thread pool's busy
+        new Thread(() =>
+        {
+            try
+            {
+                using var website = Process.GetProcessById(processId);
+                website.WaitForExit();
+            }
+            catch (ArgumentException) { }   // already closed
+            Environment.Exit(1);
+        }) { IsBackground = true }.Start();
+    }
+
     private static void PrintHelp()
     {
         Console.WriteLine("portaBLe <command> [arguments], or no command to start the website. [db]: a database file, wwwroot/Database.db by default.");
@@ -49,7 +74,7 @@ public static class CommandLine
             Console.WriteLine($"\n{title}");
             foreach (var command in commands)
             {
-                Console.WriteLine($"  {command.Name} {command.Arguments}");
+                Console.WriteLine($"  {command.Name} {command.Usage}");
                 Console.WriteLine($"      {command.Description}");
             }
         }

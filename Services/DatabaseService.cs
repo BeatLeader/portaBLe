@@ -25,6 +25,15 @@ public class DatabaseService
         return _config.Databases.ToList();
     }
 
+    // Lists a database in databases.json, last
+    public void Add(DatabaseConfig database)
+    {
+        var config = LoadConfig();
+        config.Databases.Add(database);
+        File.WriteAllText(PathOf(ConfigFile), JsonSerializer.Serialize(config, JsonOptions));
+        _config = config;
+    }
+
     public string PathOf(string fileName) => Path.Combine(_webRootPath, fileName);
 
     public string GetMainDatabaseFileName()

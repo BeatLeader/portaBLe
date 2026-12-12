@@ -33,7 +33,26 @@ dotnet run -c Release -- <command> [database] [arguments] [Group.Name=value ...]
 - **Settings** try a value without changing the code: [Settings](#settings).
 - `help` lists the commands.
 
-In Visual Studio, write the command in *Debug > Debug Properties > Command line arguments*, and empty it to start the website again.
+### From the browser
+
+Create an empty file named `.local-pages` next to `portaBLe.csproj` and build again: the website gets a **Commands** page (last in the
+menu). It runs any command without the command line: pick it, the database, its arguments and settings, and follow its output. It can
+also:
+
+- copy the database first and run on the copy, the default for `Database.db` and the databases the website lists
+- add the database to `wwwroot/databases.json` when it's done
+- run the commands needed [after a change](#what-to-run-after-a-change) one after the other
+
+It runs one command at a time. Stopping one that changes a database can leave that database half updated, and closing the website stops
+it too.
+
+The page must **never be public**. Git ignores `.local-pages`, so a server that builds the repository doesn't have the page, however it
+builds or starts it: never create that file there. `dotnet publish` leaves the page out too, it has no address outside of the Development
+environment, and it only answers this computer, not a proxy.
+
+### From Visual Studio
+
+Write the command in *Debug > Debug Properties > Command line arguments*, and empty it to start the website again.
 
 ### What to run after a change
 
@@ -168,7 +187,7 @@ A setting only counts if the command computes what it changes: `Acc` needs `reac
 Write a method in one of the `Commands/*.cs` files and add it to the list at the top:
 
 ```csharp
-new("mycommand", "[db] <argument>", "What it does", MyCommand),
+new("mycommand", new[] { Argument.Database, Argument.Value("argument") with { Required = true } }, "What it does", MyCommand),
 
 private static async Task MyCommand(CommandArguments args)
 {
@@ -176,6 +195,9 @@ private static async Task MyCommand(CommandArguments args)
     Console.WriteLine(args.At(0));              // the first argument that isn't the database or a setting
 }
 ```
+
+Its arguments (`Commands/Command.cs`) are what `help` and the Commands page show. Add `{ ChangesDatabase = true }` when it changes the
+database: the page then offers to run on a copy.
 
 ## How a map is rated
 
@@ -201,6 +223,7 @@ The Balance view of the Leaderboards page, the Ranking page's styles and the Bal
 | | |
 |---|---|
 | `Commands/` | the command line |
+| `Areas/Local/` | the Commands page, only built with a `.local-pages` file |
 | `Refresh/` | rating maps, scoring scores, and everything stored that comes from them. `RatingPipeline` runs the steps in order. |
 | `Balance/` | [worth, the balance tuner](docs/worth.md) and the [acc reweighter](docs/acc-reweighter.md) |
 | `Research/` | comparisons with replays and exports of the data the formulas are fitted on |

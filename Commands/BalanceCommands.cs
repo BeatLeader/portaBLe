@@ -9,10 +9,10 @@ public static class BalanceCommands
 
     public static readonly Command[] All =
     {
-        new("balancetune", "[db] [constants|formula]", "Fits the rating constants and the pp formula, for the Balance Tuning page", Tune),
-        new("worthspread", "[db]", "How uneven the maps' worth is, by stars and kind of map", PrintSpread),
-        new("worthnoise", "[db] [quantile ...]", "The measurement noise of the worth, for the acc reweighter's settings", PrintNoise),
-        new("compare", "<db> <other db>", "The maps and top players of two databases side by side, in wwwroot/model-comparison.json", Compare),
+        new("balancetune", new[] { Argument.Database, Argument.Choice("only", "constants", "formula") }, "Fits the rating constants and the pp formula, for the Balance Tuning page", Tune),
+        new("worthspread", new[] { Argument.Database }, "How uneven the maps' worth is, by stars and kind of map", PrintSpread),
+        new("worthnoise", new[] { Argument.Database, Argument.Value("quantile", "0 (mean) and 0.75 by default") with { Many = true } }, "The measurement noise of the worth, for the acc reweighter's settings", PrintNoise),
+        new("compare", new[] { Argument.Database with { Required = true }, Argument.Database with { Name = "other db", Required = true } }, "The maps and top players of two databases side by side, in wwwroot/model-comparison.json", Compare),
     };
 
     private static async Task Tune(CommandArguments args)

@@ -11,11 +11,18 @@ public static class ResearchCommands
 
     public static readonly Command[] All =
     {
-        new("paritysample", "[db]", "Picks the leaderboards paritycheck reads replays of", SampleParity),
-        new("paritycheck", "[db] [Parity=dp]", "Compares the Analyzer's parity and swing directions with replays", CheckParity),
-        new("fitexport", "[db] <swings|scores|modifiers|walls>", "The data the rating formulas are fitted on, in wwwroot", ExportFit),
-        new("songreceval", "[db] [players] [set] [seed] [first plays]", "Evaluates the song recommendations on plays hidden from them", EvaluateRecommendations),
-        new("songrecbench", "[db] [players]", "Times the song recommendations", BenchmarkRecommendations),
+        new("paritysample", new[] { Argument.Database }, "Picks the leaderboards paritycheck reads replays of", SampleParity),
+        new("paritycheck", new[] { Argument.Database, Argument.Flag("Parity=dp", "Checks the older predictor instead of the model") }, "Compares the Analyzer's parity and swing directions with replays", CheckParity),
+        new("fitexport", new[] { Argument.Database, Argument.Choice("data", "swings", "scores", "modifiers", "walls") with { Required = true } }, "The data the rating formulas are fitted on, in wwwroot", ExportFit),
+        new("songreceval", new[]
+        {
+            Argument.Database,
+            Argument.Value("players") with { Default = "50" },
+            Argument.Value("set") with { Default = "default" },
+            Argument.Value("seed") with { Default = "7" },
+            Argument.Value("first plays", "Simulates new players who only have this many"),
+        }, "Evaluates the song recommendations on plays hidden from them", EvaluateRecommendations),
+        new("songrecbench", new[] { Argument.Database, Argument.Value("players") with { Default = "10" } }, "Times the song recommendations", BenchmarkRecommendations),
     };
 
     private static async Task SampleParity(CommandArguments args)

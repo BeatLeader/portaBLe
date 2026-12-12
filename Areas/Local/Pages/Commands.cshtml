@@ -1,0 +1,335 @@
+@page
+@model portaBLe.Areas.Local.Pages.CommandsPageModel
+@{
+    Layout = "/Pages/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Commands";
+}
+
+<style>
+    .command-list { max-height: 75vh; overflow-y: auto; }
+    .command-list .list-group-item { padding: .35rem .75rem; }
+    .command-output { background: #1e1e1e; color: #e6e6e6; height: 22rem; overflow: auto; padding: .75rem; border-radius: 6px; font-size: .8rem; white-space: pre-wrap; resize: vertical; }
+    .command-preview { background: #f8f9fa; border: 1px solid #e6eaef; border-radius: 6px; padding: .5rem .75rem; font-size: .8rem; white-space: pre-wrap; word-break: break-all; }
+</style>
+
+<h2>Commands</h2>
+<p class="text-muted">
+    Runs portaBLe's commands without the command line. The README explains each one. This page only exists on this computer, not on the
+    public website. Closing the website stops the command that's running.
+</p>
+@Html.AntiForgeryToken()
+
+<div class="row g-4">
+    <div class="col-md-4">
+        <div id="commandList" class="command-list border rounded"></div>
+    </div>
+    <div class="col-md-8">
+        <form id="commandForm" autocomplete="off">
+            <h4 id="commandTitle"></h4>
+            <p id="commandDescription" class="mb-2"></p>
+            <div id="databaseFields">
+                <label class="form-label fw-bold mb-1" for="database">Database</label>
+                <select id="database" class="form-select form-select-sm mb-2"></select>
+                <div id="changeFields" class="mb-2">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="copy">
+                        <label class="form-check-label" for="copy">Run on a copy of it, named</label>
+                    </div>
+                    <input id="copyTo" class="form-control form-control-sm mb-2" aria-label="Name of the copy">
+                    <div id="listFields">
+                        <label class="form-label mb-1" for="listAs">Add it to the website's databases when done, as (empty: don't)</label>
+                        <input id="listAs" class="form-control form-control-sm" placeholder="Dev Test">
+                    </div>
+                </div>
+            </div>
+            <div id="argumentFields"></div>
+            <details class="mb-3" id="settingFields">
+                <summary><strong>Settings</strong> <span class="text-muted small">try other values for this run, without changing the code</span></summary>
+                <p class="small text-muted mt-2 mb-2">
+                    A setting only counts if the command computes what it changes: <code>Acc</code> needs reacc or rerate, <code>Curve</code>
+                    needs recurve, <code>Speed</code>, <code>Jumps</code> and <code>Parity</code> need rerate.
+                </p>
+                <div id="settingRows"></div>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="addSetting">Add a setting</button>
+                <datalist id="settingNames"></datalist>
+            </details>
+            <div id="preview" class="command-preview font-monospace mb-2"></div>
+            <div class="d-flex gap-2 align-items-center mb-3">
+                <button type="submit" class="btn btn-primary" id="run">Run</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="copyPreview">Copy the command line</button>
+            </div>
+        </form>
+
+        <div id="jobPanel" hidden>
+            <div class="d-flex gap-3 align-items-center mb-2">
+                <strong id="jobState" role="status"></strong>
+                <span id="jobTime" class="text-muted"></span>
+                <button type="button" class="btn btn-sm btn-outline-danger" id="stop">Stop</button>
+                <a id="jobDatabase" hidden>Open this database on the website</a>
+            </div>
+            <div id="output" class="command-output font-monospace" tabindex="0" aria-label="Output"></div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(() => {
+    const catalog = @Html.Raw(Model.CatalogJson);
+    const $ = id => document.getElementById(id);
+    const url = (handler, query = {}) => location.pathname + '?' + new URLSearchParams({ handler, ...query });
+    const token = document.querySelector('input[name=__RequestVerificationToken]').value;
+    const post = (handler, body, query) => fetch(url(handler, query), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', RequestVerificationToken: token },
+        body: JSON.stringify(body ?? {}),
+    });
+
+    function element(tag, properties = {}, ...children) {
+        const e = Object.assign(document.createElement(tag), properties);
+        e.append(...children);
+        return e;
+    }
+
+    let databases = catalog.databases;
+    let selected;            // { name, description, arguments, changesDatabase, warning, sequence }
+    let running = false;
+    let valid = false;
+
+    // ---- The list of commands
+
+    function addSection(title, items) {
+        const list = element('div', { className: 'list-group list-group-flush' });
+        for (const item of items) {
+            const button = element('button', { type: 'button', className: 'list-group-item list-group-item-action' },
+                element('div', { className: item.sequence ? '' : 'font-monospace', textContent: item.name }),
+                element('div', { className: 'small opacity-75', textContent: item.sequence ? item.commands : item.description }));
+            button.onclick = () => select(item);
+            item.button = button;
+            list.append(button);
+        }
+        $('commandList').append(element('div', { className: 'fw-bold small bg-light px-3 py-2', textContent: title }), list);
+    }
+
+    const sequences = catalog.sequences.map(s =>
+        ({ ...s, sequence: true, changesDatabase: true, arguments: [{ name: 'db', type: 'Database' }] }));
+    addSection('After a change to...', sequences);
+    for (const section of catalog.sections) addSection(section.title, section.commands);
+
+    // ---- The form
+
+    function select(item) {
+        selected?.button.classList.remove('active');
+        selected = item;
+        item.button.classList.add('active');
+        $('commandTitle').textContent = item.name;
+        $('commandDescription').textContent = item.description;
+        $('databaseFields').hidden = !item.arguments.some(a => a.type === 'Database');
+        $('changeFields').hidden = !item.changesDatabase;
+        const others = item.arguments.filter((a, i) => !(a.type === 'Database' && i === 0));
+        $('argumentFields').replaceChildren(...others.map(argumentField));
+        databaseChanged();
+    }
+
+    function argumentField(argument) {
+        const id = 'argument-' + argument.name.replace(/\W/g, '-');
+        let input;
+        if (argument.type === 'Flag') {
+            input = element('input', { type: 'checkbox', className: 'form-check-input', id });
+            input.dataset.argument = argument.name;
+            return element('div', { className: 'form-check mb-2' }, input,
+                element('label', { className: 'form-check-label', htmlFor: id }, element('strong', { textContent: argument.name }), ' ' + argument.description));
+        }
+        if (argument.type === 'Value') {
+            const example = argument.many ? 'several values, separated by spaces' : argument.default ?? '';
+            input = element('input', { className: 'form-control form-control-sm', id, placeholder: example });
+        } else {
+            input = element('select', { className: 'form-select form-select-sm', id });
+            if (argument.type === 'Database') input.append(...databaseOptions());
+            else input.append(...(argument.required ? [] : [new Option('both', '')]), ...argument.choices.map(c => new Option(c, c)));
+        }
+        input.dataset.argument = argument.name;
+        return element('div', { className: 'mb-2' },
+            element('label', { className: 'form-label mb-1', htmlFor: id }, element('strong', { textContent: argument.name }),
+                (argument.required ? '' : ' (optional)') + (argument.description ? ' ' + argument.description : '')),
+            input);
+    }
+
+    const databaseOptions = () => databases.map(d => new Option(`${d.file}${d.name ? ` (${d.name})` : ''}, changed ${d.changed}`, d.file));
+    const database = () => databases.find(d => d.file === $('database').value);
+
+    function unusedName() {
+        for (let i = 1; ; i++) {
+            const name = `test${i === 1 ? '' : i}.db`;
+            if (!databases.some(d => d.file === name)) return name;
+        }
+    }
+
+    // The default database and the website's are only changed when asked to
+    function databaseChanged() {
+        const d = database();
+        $('copy').checked = !!d && (d.isDefault || !!d.name);
+        $('copyTo').value = unusedName();
+        $('listAs').value = '';
+        formChanged();
+    }
+
+    function addSettingRow() {
+        const name = element('input', { className: 'form-control form-control-sm', placeholder: 'Pp.TechWeight' });
+        name.setAttribute('list', 'settingNames');
+        name.setAttribute('aria-label', 'Setting');
+        const value = element('input', { className: 'form-control form-control-sm', placeholder: 'value' });
+        value.setAttribute('aria-label', 'Value');
+        name.oninput = () => {
+            const known = catalog.settings.find(s => s.name === name.value.trim());
+            value.placeholder = known ? `${known.value} in the code` : 'value';
+        };
+        const remove = element('button', { type: 'button', className: 'btn btn-sm btn-outline-secondary', textContent: 'Remove' });
+        const row = element('div', { className: 'd-flex gap-2 mb-2 setting-row' }, name, value, remove);
+        remove.onclick = () => { row.remove(); formChanged(); };
+        $('settingRows').append(row);
+        name.focus();
+    }
+
+    function request() {
+        const values = {};
+        for (const input of $('argumentFields').querySelectorAll('[data-argument]')) {
+            values[input.dataset.argument] = input.type === 'checkbox' ? String(input.checked) : input.value;
+        }
+        const settings = [...document.querySelectorAll('.setting-row')]
+            .map(row => [...row.querySelectorAll('input')].map(i => i.value.trim()))
+            .filter(([name, value]) => name || value).map(([name, value]) => `${name}=${value}`);
+        const copies = selected.changesDatabase && $('copy').checked;
+        return {
+            command: selected.sequence ? null : selected.name,
+            sequence: selected.sequence ? selected.name : null,
+            database: $('database').value,
+            copyTo: copies ? $('copyTo').value.trim() || '.db' : null,
+            listAs: selected.changesDatabase && !$('listFields').hidden ? $('listAs').value : null,
+            values, settings,
+        };
+    }
+
+    let previewTimer, previewNumber = 0;
+    function formChanged() {
+        $('copyTo').hidden = !$('copy').checked;
+        $('listFields').hidden = !$('copy').checked && !!database()?.name;
+        valid = false;
+        updateButtons();
+        clearTimeout(previewTimer);
+        previewTimer = setTimeout(preview, 150);
+    }
+
+    async function preview() {
+        const number = ++previewNumber;
+        const response = await post('Preview', request());
+        if (!response.ok || number !== previewNumber) return;
+        const { lines, error } = await response.json();
+        if (number !== previewNumber) return;
+        valid = !error;
+        $('preview').textContent = error ?? lines.join('\n');
+        $('preview').classList.toggle('text-danger', !!error);
+        updateButtons();
+    }
+
+    function updateButtons() {
+        $('run').disabled = running || !valid;
+        $('run').textContent = running ? 'A command is running' : 'Run';
+        $('copyPreview').disabled = !valid;
+    }
+
+    // ---- Running
+
+    function warnings(asked) {
+        const list = [selected.warning, ...selected.arguments.filter(a => a.warning && asked.values[a.name] === 'true').map(a => a.warning)];
+        if (selected.changesDatabase && !asked.copyTo && (database()?.name || database()?.isDefault)) {
+            list.push(`Changes ${asked.database} itself${database().name ? `, which the website shows as ${database().name}` : ''}.`);
+        }
+        return list.filter(Boolean);
+    }
+
+    async function run(event) {
+        event.preventDefault();
+        if (running || !valid) return;
+        const asked = request();
+        const toConfirm = warnings(asked);
+        if (toConfirm.length && !confirm(toConfirm.join('\n') + '\n\nRun it?')) return;
+        const response = await post('Run', asked);
+        const { job, error } = response.ok ? await response.json() : { error: 'The website refused it. Reload the page.' };
+        if (error) {
+            $('preview').textContent = error;
+            $('preview').classList.add('text-danger');
+            return;
+        }
+        follow(job);
+    }
+
+    const stateNames = { Running: 'Running...', Done: 'Done', Failed: 'Failed', Stopped: 'Stopped' };
+    const stateColors = { Done: 'text-success', Failed: 'text-danger', Stopped: 'text-warning' };
+
+    function showJob(state, seconds) {
+        $('jobState').textContent = stateNames[state] ?? state;
+        $('jobState').className = stateColors[state] ?? '';
+        $('jobTime').textContent = `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+        running = state === 'Running';
+        $('stop').hidden = !running;
+        updateButtons();
+    }
+
+    // Shows a job's output until it ends
+    async function follow(id) {
+        const output = $('output');
+        output.replaceChildren();
+        $('jobPanel').hidden = false;
+        $('jobDatabase').hidden = true;
+        $('stop').onclick = () => {
+            if (confirm('Stop it? If it changes a database, that database may be left half updated.')) post('Stop', {}, { id });
+        };
+        showJob('Running', 0);
+
+        let received = 0, job;
+        do {
+            try {
+                const response = await fetch(url('Output', { id, from: received }));
+                if (!response.ok) throw new Error();
+                job = await response.json();
+            } catch {
+                $('jobState').textContent = 'No answer from the website. Reload the page once it runs again.';
+                return;
+            }
+            const atEnd = output.scrollTop + output.clientHeight >= output.scrollHeight - 20;
+            output.append(...job.lines.map(line => element('div', { textContent: line || ' ', className: line.startsWith('> ') ? 'fw-bold' : '' })));
+            received += job.lines.length;
+            if (atEnd) output.scrollTop = output.scrollHeight;
+            showJob(job.state, job.seconds);
+            if (running) await new Promise(done => setTimeout(done, 500));
+        } while (running);
+
+        // It may have made, changed or listed a database
+        const before = $('database').value;
+        databases = await (await fetch(url('Databases'))).json();
+        $('database').replaceChildren(...databaseOptions());
+        const made = databases.find(d => d.file === job.database);
+        // The next command continues on the copy, unless the form was already changed for something else
+        const continues = made && selected.changesDatabase && $('copy').checked && $('copyTo').value.trim() === made.file;
+        $('database').value = continues && job.state === 'Done' ? made.file : before;
+        if (made?.name) {
+            $('jobDatabase').href = '/Leaderboards?db=' + encodeURIComponent(made.file);
+            $('jobDatabase').hidden = false;
+        }
+        if (continues) databaseChanged();
+        else formChanged();
+    }
+
+    $('settingNames').append(...catalog.settings.map(s => element('option', { value: s.name, label: `${s.name} (${s.value})` })));
+    $('database').append(...databaseOptions());
+    $('database').onchange = databaseChanged;
+    $('addSetting').onclick = addSettingRow;
+    $('commandForm').addEventListener('input', event => { if (event.target !== $('database')) formChanged(); });
+    $('commandForm').onsubmit = run;
+    $('copyPreview').onclick = () => navigator.clipboard.writeText($('preview').textContent);
+    select(sequences[0]);
+    if (catalog.job) follow(catalog.job);
+})();
+</script>
+}

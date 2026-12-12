@@ -30,6 +30,25 @@ public static class CommandSettings
 
     public static IEnumerable<string> GroupNames => Groups.Keys.Append("Jumps").Append("Parity");
 
+    // Every setting that takes a single value, with the one in the code
+    public static IEnumerable<(string Name, string Value)> All()
+    {
+        var settings = Groups.SelectMany(g => ValuesOf(g.Value.Type, g.Value.Target(), g.Key)).ToList();
+        // Its yes/no settings are given as 1 and 0
+        settings.AddRange(ValuesOf(typeof(SustainedJumps), null, "Jumps").Select(s => (s.Name, s.Value switch { "True" => "1", "False" => "0", _ => s.Value })));
+        settings.Add(("Parity", "ml"));
+        settings.AddRange(ValuesOf(typeof(ParityPredictor), null, "Parity"));
+        settings.AddRange(ValuesOf(typeof(ParityCosts), ParityPredictor.FlowCosts, "Parity.flow"));
+        settings.AddRange(ValuesOf(typeof(ParityCosts), ParityPredictor.MixedCosts, "Parity.mixed"));
+        settings.AddRange(ValuesOf(typeof(ParityCosts), ParityPredictor.ResetCosts, "Parity.reset"));
+        return settings;
+    }
+
+    private static IEnumerable<(string Name, string Value)> ValuesOf(Type type, object? target, string group) => type
+        .GetProperties(BindingFlags.Public | (target == null ? BindingFlags.Static : BindingFlags.Instance))
+        .Where(p => p.CanWrite && (p.PropertyType == typeof(double) || p.PropertyType == typeof(int) || p.PropertyType == typeof(bool)))
+        .Select(p => ($"{group}.{p.Name}", Convert.ToString(p.GetValue(target), CultureInfo.InvariantCulture)!));
+
     public static void Apply(string setting)
     {
         var (key, value) = Split(setting, '=');

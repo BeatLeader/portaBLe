@@ -7,6 +7,7 @@ obj
 *.csproj.user
 Properties/PublishProfiles/*
 /session-state/
+/.local-pages
 
 # Databases and big local data
 *.db

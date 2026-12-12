@@ -9,14 +9,14 @@ public static class StoredDataCommands
 {
     public static readonly Command[] All =
     {
-        new("mapstats", "[db]", "The Analyzer's map statistics and the tags", On(RatingsRefresh.StoreMapStatistics)),
-        new("njs", "[db]", "The note jump speeds, from Info.dat", On(RatingsRefresh.StoreNjs)),
-        new("notecounts", "[db]", "The note counts and the time between the first and last note", On(CurvesRefresh.StoreNoteCounts)),
-        new("leaderboards", "[db]", "Everything on the leaderboards that comes from their scores", On(LeaderboardsRefresh.Run)),
-        new("worth", "[db]", "The maps' worth (docs/worth.md)", On(WorthRefresh.Run)),
-        new("balancemetrics", "[db]", "The Balance view of the Leaderboards page and the empirical stars", On(StoreBalanceMetrics)),
-        new("styles", "[db]", "The players' styles", On(PlayerStyles.StoreAsync)),
-        new("stats", "[db]", "The statistics of the Database Metrics page", On(StatsRefresh.Run)),
+        new("mapstats", new[] { Argument.Database }, "The Analyzer's map statistics and the tags", On(RatingsRefresh.StoreMapStatistics)) { ChangesDatabase = true },
+        new("njs", new[] { Argument.Database }, "The note jump speeds, from Info.dat", On(RatingsRefresh.StoreNjs)) { ChangesDatabase = true },
+        new("notecounts", new[] { Argument.Database }, "The note counts and the time between the first and last note", On(CurvesRefresh.StoreNoteCounts)) { ChangesDatabase = true },
+        new("leaderboards", new[] { Argument.Database }, "Everything on the leaderboards that comes from their scores", On(LeaderboardsRefresh.Run)) { ChangesDatabase = true },
+        new("worth", new[] { Argument.Database }, "The maps' worth (docs/worth.md)", On(WorthRefresh.Run)) { ChangesDatabase = true },
+        new("balancemetrics", new[] { Argument.Database }, "The Balance view of the Leaderboards page and the empirical stars", On(StoreBalanceMetrics)) { ChangesDatabase = true },
+        new("styles", new[] { Argument.Database }, "The players' styles", On(PlayerStyles.StoreAsync)) { ChangesDatabase = true },
+        new("stats", new[] { Argument.Database }, "The statistics of the Database Metrics page", On(StatsRefresh.Run)) { ChangesDatabase = true },
     };
 
     private static Func<CommandArguments, Task> On(Func<AppContext, Task> refresh) => async args =>

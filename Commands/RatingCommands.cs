@@ -9,12 +9,12 @@ public static class RatingCommands
 {
     public static readonly Command[] All =
     {
-        new("pipeline", "[db]", "Rates every map again, reweights acc, rescores and runs the balance tuner", Pipeline),
-        new("rerate", "[db]", "Rates every map again, without acc multipliers, and rescores", Rerate),
-        new("accreweight", "[db] [rescore]", "Runs the acc reweighter (docs/acc-reweighter.md), and rescores if asked", Reweight),
-        new("rescore", "[db]", "Updates stars, scores, players and leaderboards, after a pp formula change", Rescore),
-        new("recurve", "[db]", "Builds the acc curves again, after a change to them, and rescores", Recurve),
-        new("reacc", "[db]", "Computes the acc ratings again from the predicted acc, without acc multipliers, and rescores", RebuildAcc),
+        new("pipeline", new[] { Argument.Database }, "Rates every map again, reweights acc, rescores and runs the balance tuner", Pipeline) { ChangesDatabase = true },
+        new("rerate", new[] { Argument.Database }, "Rates every map again, without acc multipliers, and rescores", Rerate) { ChangesDatabase = true },
+        new("accreweight", new[] { Argument.Database, Argument.Flag("rescore", "Rescores after it, or the scores keep their old pp") }, "Runs the acc reweighter (docs/acc-reweighter.md), and rescores if asked", Reweight) { ChangesDatabase = true },
+        new("rescore", new[] { Argument.Database }, "Updates stars, scores, players and leaderboards, after a pp formula change", Rescore) { ChangesDatabase = true },
+        new("recurve", new[] { Argument.Database }, "Builds the acc curves again, after a change to them, and rescores", Recurve) { ChangesDatabase = true },
+        new("reacc", new[] { Argument.Database }, "Computes the acc ratings again from the predicted acc, without acc multipliers, and rescores", RebuildAcc) { ChangesDatabase = true },
     };
 
     private static async Task Pipeline(CommandArguments args)

@@ -8,6 +8,19 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);RatingAPI\**;maps\**</DefaultItemExcludes>
   </PropertyGroup>
 
+  <!-- Areas/Local has the page that runs commands, which must not be public: only built where there's a .local-pages file
+       (ignored by git, so never in a server's checkout), and never published -->
+  <PropertyGroup>
+    <LocalPages Condition="'$(_IsPublishing)' == 'true' Or '$(DeployOnBuild)' == 'true' Or '$(PublishProfile)' != ''">false</LocalPages>
+    <LocalPages Condition="'$(LocalPages)' == '' And Exists('$(MSBuildProjectDirectory)/.local-pages')">true</LocalPages>
+    <DefineConstants Condition="'$(LocalPages)' == 'true'">$(DefineConstants);LOCAL_PAGES</DefineConstants>
+    <DefaultItemExcludes Condition="'$(LocalPages)' != 'true'">$(DefaultItemExcludes);Areas\Local\**</DefaultItemExcludes>
+  </PropertyGroup>
+
+  <Target Name="NoLocalPagesInPublish" BeforeTargets="PrepareForPublish" Condition="'$(LocalPages)' == 'true'">
+    <Error Text="This would publish Areas/Local, which must not be public. Use dotnet publish, or add -p:LocalPages=false." />
+  </Target>
+
   <!-- RatingAPI is a web app too, with its own settings: without this, publishing fails on the duplicates -->
   <Target Name="PublishOwnAppSettings" AfterTargets="ComputeResolvedFilesToPublishList">
     <ItemGroup>

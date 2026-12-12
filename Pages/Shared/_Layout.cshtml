@@ -20,7 +20,7 @@
                     <span class="navbar-toggler-icon"></span>
                 </button>
                 <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
+                    <ul class="navbar-nav flex-grow-1 flex-wrap">
                         <li class="nav-item">
                             <a class="nav-link text-dark db-aware-link" asp-area="" asp-page="/Ranking">Ranking</a>
                         </li>
@@ -31,26 +31,33 @@
                             <a class="nav-link text-dark db-aware-link" asp-area="" asp-page="/Leaderboards">Leaderboards</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link text-dark db-aware-link" asp-page="/LeaderboardStats">Leaderboard Stats</a>
+                            <a class="nav-link text-dark db-aware-link" asp-area="" asp-page="/LeaderboardStats">Leaderboard Stats</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link text-dark db-aware-link" asp-page="/MapOutliers">Outliers</a>
+                            <a class="nav-link text-dark db-aware-link" asp-area="" asp-page="/MapOutliers">Outliers</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link text-dark db-aware-link" asp-page="/Graphs">Graphs</a>
+                            <a class="nav-link text-dark db-aware-link" asp-area="" asp-page="/Graphs">Graphs</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link text-dark db-aware-link" asp-page="/DatabaseMetrics">DB Metrics</a>
+                            <a class="nav-link text-dark db-aware-link" asp-area="" asp-page="/DatabaseMetrics">DB Metrics</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link text-dark db-aware-link" asp-page="/DatabaseComparison">DB Comparison</a>
+                            <a class="nav-link text-dark db-aware-link" asp-area="" asp-page="/DatabaseComparison">DB Comparison</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link text-dark db-aware-link" asp-page="/SongRecommendations">Song Recommendations</a>
+                            <a class="nav-link text-dark db-aware-link" asp-area="" asp-page="/SongRecommendations">Song Recommendations</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link text-dark" asp-page="/CurveExplorer">Curve Explorer</a>
+                            <a class="nav-link text-dark" asp-area="" asp-page="/CurveExplorer">Curve Explorer</a>
                         </li>
+                        @* No such page on a public website: Areas/Local *@
+                        @if (Url.Page("/Commands", new { area = "Local" }) is string commandsPage)
+                        {
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" href="@commandsPage">Commands</a>
+                            </li>
+                        }
                     </ul>
                     <div class="d-flex align-items-center">
                         @{

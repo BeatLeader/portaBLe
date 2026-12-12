@@ -12,13 +12,27 @@ public static class PpCommands
     private static readonly float[] DefaultAccuracies = { 1f, 0.995f, 0.99f };
     private static readonly string[] SpeedModifierNames = { "none", "FS", "SFS", "BFS", "BSF" };
 
+    private static readonly Argument CsvFile = Argument.Value("out.csv", "The .csv file to write") with { Required = true };
+
     public static readonly Command[] All =
     {
-        new("pp", "[db] <leaderboard id> [acc] [modifiers]", "What a score pays", PrintPp),
-        new("ppat", "[db] <out.csv> [acc ...] [parts]", "What scores at these accuracies pay on every leaderboard (parts: the acc pp too, without modifiers)", ExportPpAt),
-        new("ppshape", "[db]", "Where the mid star top bonus bends the maps' pp curves", PrintPpShape),
-        new("speedstars", "[db] <out.csv>", "Every leaderboard's stars with each speed modifier, rated again", ExportSpeedStars),
-        new("slidershare", "[db] <out.csv>", "Every leaderboard's share of sliders", ExportSliderShares),
+        new("pp", new[]
+        {
+            Argument.Database,
+            Argument.Value("leaderboard id") with { Required = true },
+            Argument.Value("acc", "From 0 to 1") with { Default = "1" },
+            Argument.Value("modifiers", "FS, SF..."),
+        }, "What a score pays", PrintPp),
+        new("ppat", new[]
+        {
+            Argument.Database,
+            CsvFile,
+            Argument.Value("acc", "From 0 to 1. 1, 0.995 and 0.99 by default") with { Many = true },
+            Argument.Flag("parts", "The acc pp too, without modifiers"),
+        }, "What scores at these accuracies pay on every leaderboard (parts: the acc pp too, without modifiers)", ExportPpAt),
+        new("ppshape", new[] { Argument.Database }, "Where the mid star top bonus bends the maps' pp curves", PrintPpShape),
+        new("speedstars", new[] { Argument.Database, CsvFile }, "Every leaderboard's stars with each speed modifier, rated again", ExportSpeedStars),
+        new("slidershare", new[] { Argument.Database, CsvFile }, "Every leaderboard's share of sliders", ExportSliderShares),
     };
 
     private static async Task PrintPp(CommandArguments args)
