@@ -8,6 +8,13 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);RatingAPI\**;maps\**</DefaultItemExcludes>
   </PropertyGroup>
 
+  <!-- RatingAPI is a web app too, with its own settings: without this, publishing fails on the duplicates -->
+  <Target Name="PublishOwnAppSettings" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="$(MSBuildProjectDirectory)/RatingAPI/appsettings*.json" />
+    </ItemGroup>
+  </Target>
+
   <!-- Kept out of publish: the site downloads its databases and their caches at startup (databases.json) -->
   <ItemGroup>
     <Content Remove="wwwroot\**\*.db" />
