@@ -20,6 +20,16 @@
       "Name": "Dev Acc Autoreweighted",
       "FileName": "db-20261109003033-3939.db",
       "Description": "Dev Acc (autoreweighted)"
+    },
+    {
+      "Name": "Dev No NJS",
+      "FileName": "exp-nonjs.db",
+      "Description": "Prod formula, parity model without NJS, notes grouped by time"
+    },
+    {
+      "Name": "Dev No NJS Autoreweighted",
+      "FileName": "exp-nonjs-ar.db",
+      "Description": "Prod formula, parity model without NJS, notes grouped by time (autoreweighted)"
     }
   ]
 }

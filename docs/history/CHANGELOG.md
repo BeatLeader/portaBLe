@@ -6,6 +6,24 @@ model comes from `beatsaber-replays-ai-2`.
 The goal is ratings that never need scores at rating time. Scores, replays and fail attempts are used offline, to fit and
 validate constants. The one exception is the acc reweighter (below), the only tool that changes ratings from scores.
 
+## Parity model without NJS, notes grouped by time (dev-cleanup)
+
+- The swings of a map no longer change with its NJS. `NoteGrouping` groups notes by the seconds between them (0.07 s along
+  an arrow, 0.055 s after a dot, 0.02 s for anything else; it was 1.3 m of NJS x time), windows and stacks are told apart
+  by their arrows, and the parity model was retrained without the NJS. Checked on 8,129 maps: the same swings at the map's
+  NJS, 10 and 24. NJS above 24 still buffs pass and tech (`NjsBuff`).
+- Accuracy on the 1,219 test maps: 809 wrong swing pairs (782 with the NJS), directions 5.6 degrees off (5.1). Against the
+  replays of all maps: wrongly merged swings 3,459 -> 2,733, split ones 1,231 -> 1,103.
+- The cleaned parser is in too, with the `Refactor` fixes (wall durations).
+- `exp-nonjs.db` / `exp-nonjs-ar.db` against prod (4608 / 3944): pass median +0.1%, tech median the same (5-95%: -6% to
+  +5%), stars within 0.5% on 98% of the maps, median player 596.4 -> 596.7 and 593.3 -> 593.5 (AR). 3-5 star maps' tech
+  -3.5%, OneSaber's +3.6%.
+- Balance as prod's, so no constant changed: P75 worth RMS 0.0321 (AR 0.0219) both, every slope of the balance tuner within
+  its tolerance, #1-play outliers 212 -> 211 (AR 146 -> 143), 800+ plays 1, 700+ 1200 -> 1218 (AR 1183 -> 1207).
+- Largest changes: G1ll35 E+ pass 10.25 -> 12.37 (12.0 -> 12.3 stars), Indoor Kei Nara Trackmaker 4.25 -> 5.80, Another
+  Dimension 3.67 -> 4.69. Their fast dots were grouped into sliders because of a low NJS, and most players hit them as two
+  swings.
+
 ## Hit distance correction halved
 
 - Revalidated with reacc runs on Dev Acc (correction as it was / off / half): still needed, but it overshot. On the P75
