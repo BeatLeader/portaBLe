@@ -22,15 +22,28 @@ Rating maps needs their files in `maps/`. Missing ones are downloaded.
 
 ## Running
 
-`dotnet run -c Release` starts the website. With arguments, it runs a command instead:
+`dotnet run -c Release` starts the website (http://localhost:5290). With a command, it runs that and exits without starting the website:
 
 ```
-dotnet run -c Release -- help
+dotnet run -c Release -- <command> [database] [arguments] [Group.Name=value ...]
+```
+
+- The **database** is any `.db` file, `wwwroot/Database.db` when none is given.
+- The order of the database, the arguments and the settings doesn't matter.
+- **Settings** try a value without changing the code: [Settings](#settings).
+- `help` lists the commands.
+
+In Visual Studio, write the command in *Debug > Debug Properties > Command line arguments*, and empty it to start the website again.
+
+### What to run after a change
+
+Work on a copy of a database: these commands change it.
+
+```
+cp wwwroot/Database.db wwwroot/test.db
 dotnet run -c Release -- rerate wwwroot/test.db
-dotnet run -c Release -- rescore wwwroot/test.db Pp.TechWeight=5.5
+dotnet run -c Release -- accreweight wwwroot/test.db rescore
 ```
-
-What to run after a change, on a copy of a database:
 
 | Change | Commands |
 |---|---|
@@ -38,10 +51,131 @@ What to run after a change, on a copy of a database:
 | Acc rating | `reacc`, then `accreweight rescore` |
 | Acc curves | `recurve` |
 | pp formula | `rescore` |
-| Database format, with the same ratings | `leaderboards`, `stats`, or the command of the data that changed |
+| How something stored is computed, with the same ratings | the [stored data](#stored-data) command for it |
 
-`pipeline` does all of it: rates, reweights, rescores and runs the balance tuner. Any command takes settings to try without changing the
-code, like `Pp.TechWeight=5.5` above.
+To see the result on the website, add the file to `wwwroot/databases.json`.
+
+## Commands
+
+### Ratings
+
+These change the database. Times are for the 4,000 ranked maps and 4.4 million scores.
+
+| Command | What it does |
+|---|---|
+| `rerate [db]` | Rates every map again with the Analyzer and the Acc AI, then rescores. Clears the acc reweighter's multipliers. About 10 minutes: every map is rated without modifier and with each speed modifier. |
+| `accreweight [db] [rescore]` | Runs the [acc reweighter](docs/acc-reweighter.md): scales the maps' acc ratings so they're worth about the same to players. Report in `wwwroot/acc-reweight.json`. Add `rescore`, or the scores keep their old pp. |
+| `rescore [db]` | Stars, score pp, players' pp and ranks, leaderboard data, styles, statistics and the Top Scores cache, from the ratings as they are. About 2 minutes, which the other commands that rescore take too. |
+| `recurve [db]` | Builds every map's acc curve again, then rescores. Analyzes the maps again (the curve depends on their sliders). About 3 minutes. |
+| `reacc [db]` | Computes the acc ratings again from the stored predicted acc, pass and tech, then rescores. Clears the reweighter's multipliers. |
+| `pipeline [db]` | All of it: rates, reweights, rescores, then runs `balancetune constants`. |
+
+```
+dotnet run -c Release -- rescore wwwroot/test.db Pp.TechWeight=5.5
+```
+
+### Stored data
+
+Each one updates a single part of a database, for one built before it existed or after a change to how it's computed. `rescore` already
+does all but the first three, which read the map files.
+
+| Command | What it updates |
+|---|---|
+| `mapstats [db]` | The Analyzer's map statistics (patterns, walls, resets...) and the tags made from them. Analyzes the maps, about a minute. |
+| `njs [db]` | The note jump speeds |
+| `notecounts [db]` | The note counts, and the time between the first and last note |
+| `leaderboards [db]` | Everything on the leaderboards that comes from their scores, with the two below |
+| `worth [db]` | The maps' [worth](docs/worth.md) |
+| `balancemetrics [db]` | The Balance view of the Leaderboards page and the empirical stars |
+| `styles [db]` | The players' styles |
+| `stats [db]` | The Database Metrics page |
+
+### Balance
+
+These don't change the database.
+
+| Command | What it does |
+|---|---|
+| `balancetune [db] [constants\|formula]` | Finds the rating constants that make every kind of map worth the same (`balance-tuning.json`), and tries values of the pp formula (`pp-formula.json`). Both are shown on the Balance Tuning page. Nothing is applied: copy the values you want to the code. `constants` or `formula` runs only one. |
+| `worthspread [db]` | Prints how uneven the maps' worth is, by stars and by kind of map. The quickest way to see if a change made the balance better. |
+| `worthnoise [db] [quantile ...]` | Prints the measurement noise of the worth, for the reweighter's `NoisePerScore`. Quantiles 0 (mean) and 0.75 by default. |
+| `compare <db> <other db>` | Puts the maps and top players of two databases with the same scores side by side in `wwwroot/model-comparison.json`. |
+
+### Pp
+
+These don't change the database. Accuracies are from 0 to 1.
+
+| Command | What it does |
+|---|---|
+| `pp [db] <leaderboard id> [acc] [modifiers]` | Prints what a score pays and its pass, acc and tech parts. 100% without modifiers by default. |
+| `ppat [db] <out.csv> [acc ...] [parts]` | Writes what these accuracies pay on every leaderboard, without modifier and with SS, FS and SF. 100%, 99.5% and 99% by default. With `parts`: without modifiers, and with the acc pp on its own. |
+| `ppshape [db]` | Checks the maps' pp curves from 90 to 100%: prints where the mid star top bonus bends them, or makes the pp fall. |
+| `speedstars [db] <out.csv>` | Writes every leaderboard's stars and predicted acc with each speed modifier. Rates the maps, about 2 minutes. |
+| `slidershare [db] <out.csv>` | Writes every leaderboard's share of sliders and note count. Analyzes the maps, about a minute. |
+
+```
+dotnet run -c Release -- pp 100991 0.97 FS
+dotnet run -c Release -- ppat wwwroot/test.db pp.csv 0.95 0.97 0.99
+```
+
+### Publishing
+
+| Command | What it does |
+|---|---|
+| `import [nopipeline]` | Makes a new `wwwroot/Database.db` from BeatLeader's dump (`wwwroot/dump.zip`), then rates, reweights and rescores it. The previous one is renamed to `Database-<date>.db`. With `nopipeline`, it keeps the dump's ratings and only rescores. |
+| `cache [db] [upload]` | Builds a database's Top Scores cache if it's out of date. `upload` also sends it to S3. |
+| `upload [db]` | **Public:** uploads a database and its cache to S3 under a new name, written to `wwwroot/current_db_name.txt`. The website uses it once `databases.json` has that name. |
+
+### Research
+
+These don't change the database, and write to `wwwroot/`.
+
+| Command | What it does |
+|---|---|
+| `fitexport [db] swings` | Every swing of the Standard maps with enough scores, next to the scores' accuracy (`rating-fit.json`, `.bin`) |
+| `fitexport [db] scores` | Every score (`rating-fit-scores.json`, `.bin`) |
+| `fitexport [db] modifiers` | Every map's ratings with each speed modifier (`rating-fit-modifiers.json`) |
+| `fitexport [db] walls` | Every wall, and the dodges and crouches the Analyzer sees (`wall-fit.json`) |
+| `paritysample [db]` | Picks maps to check the parity on (`parity-sample.txt`), for `BLReplaysPrepare parity` of `beatsaber-replays-ai-2` to read replays of |
+| `paritycheck [db] [Parity=dp]` | Compares the Analyzer's parity, resets and swing directions with what top players do (`parity-check.json`, `parity-swings.json.gz`). Reads the replay data in `../beatsaber-replays-ai-2/parity2`. `Parity=dp` checks the older predictor instead of the model. |
+| `songreceval [db] [players] [set] [seed] [first plays]` | Hides players' latest scores and measures how well the [song recommendations](docs/song-recommendations.md) find them. 50 players, set `default` and seed 7 by default. With *first plays*, simulates new players who only have that many. |
+| `songrecbench [db] [players]` | Times the song recommendations, for 10 players by default |
+
+### Settings
+
+Any command takes `Group.Name=value`, for that run only. The name is a property of the group's class, where it's also explained. An
+unknown name is an error.
+
+| Group | Class | Example |
+|---|---|---|
+| `Pp` | `RatingAPI/Pp/PpFormula.cs` | `Pp.TechWeight=5.5` |
+| `Curve` | `RatingAPI/Curves/CurveSettings.cs` | `Curve.ShortMinMultiplier=0.8` |
+| `Acc` | `RatingAPI/Ratings/AccRating.cs` | `Acc.HardMapSlope=0.8` |
+| `Speed` | `RatingAPI/Ratings/SpeedBlend.cs` | `Speed.MidStars=5.4` |
+| `Reweight` | `Balance/Reweighting/ReweightSettings.cs` | `Reweight.Applied=0.5` |
+| `Worth` | `Balance/WorthMeasure.cs` | `Worth.Quantile=0.9` |
+| `Fit` | `Balance/PlayerAdjustedFit.cs` | `Fit.PeriodDays=365` |
+| `Tuner` | `Balance/BalanceTuner.cs` | `Tuner.TargetTolerance=0.02` |
+| `RatedWith` | `Balance/RatingConstants.cs`: the constants the database was rated with, when they aren't the code's | `RatedWith.TechWeight=5` |
+| `Jumps` | Analyzer `Helper/SustainedJumps.cs` | `Jumps.MinSwings=0` |
+| `Parity` | Analyzer `Algorithm/ParityPredictor.cs`, or the predictor itself: `ml` (the model) or `dp` | `Parity=dp` |
+
+A setting only counts if the command computes what it changes: `Acc` needs `reacc` or `rerate`, `Curve` needs `recurve`, `Jumps` and
+`Parity` need `rerate`.
+
+### Adding a command
+
+Write a method in one of the `Commands/*.cs` files and add it to the list at the top:
+
+```csharp
+new("mycommand", "[db] <argument>", "What it does", MyCommand),
+
+private static async Task MyCommand(CommandArguments args)
+{
+    using var db = await args.OpenReadOnly();   // or OpenDatabase() to change it
+    Console.WriteLine(args.At(0));              // the first argument that isn't the database or a setting
+}
+```
 
 ## How a map is rated
 
