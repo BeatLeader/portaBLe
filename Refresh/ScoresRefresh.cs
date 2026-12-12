@@ -37,11 +37,6 @@ namespace portaBLe.Refresh
                         lb.PassRating,
                         lb.TechRating,
                         lb.PredictedAcc,
-                        lb.ModeName,
-                        lb.TopTilt,
-                        lb.TopTiltAnchor,
-                        lb.NoteCount,
-                        lb.NoteSpan,
                         lb.Curve,
                         lb.ModifiersRating,
                         Scores = lb.Scores.Select(s => new { s.Id, s.Accuracy, s.Modifiers }).ToList()
@@ -66,11 +61,7 @@ namespace portaBLe.Refresh
                                 leaderboard.PassRating,
                                 leaderboard.TechRating,
                                 leaderboard.Curve,
-                                leaderboard.PredictedAcc,
-                                ReplayUtils.IsOneSaber(leaderboard.ModeName),
-                                leaderboard.TopTilt ?? 0,
-                                leaderboard.TopTiltAnchor ?? 0,
-                                ReplayUtils.ShortTop(leaderboard.NoteCount, leaderboard.NoteSpan));
+                                leaderboard.PredictedAcc);
 
                             if (float.IsNaN(pp))
                             {

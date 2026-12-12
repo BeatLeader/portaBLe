@@ -273,16 +273,12 @@ namespace portaBLe.DB
         // there), of their median best acc - predicted acc (their 10 best plays there, 5+ of them), at least EmulatedTopAcc's
         public float? SpecialistTopAcc { get; set; }
         public float? SpecialistTopPp { get; set; }
-        // The ceiling raise's top tilt of the curve (CeilingRaise; PpFormula.TopTiltMultiplier), nomod: the tilt and the
-        // anchor acc it starts from. Null: none. Cleared with the reweighter's multipliers (raw rerates) and before it runs.
         // Empirical difficulty (LeaderboardsRefresh.RefreshEmpiricalStars): a star-free yardstick from scores, a diagnostic.
         // logit(acc) of player p on map m = skill_p - EmpiricalDifficulty_m, fitted at the 75th percentile (nomod, players with
         // 50+ plays among the top 20000); EmpiricalStars: the median stars of the maps of most similar difficulty. Stars -
         // EmpiricalStars > 0: rated harder than players find it to acc (pass difficulty, e.g. stamina, isn't in it).
         public float? EmpiricalDifficulty { get; set; }
         public float? EmpiricalStars { get; set; }
-        public float? TopTilt { get; set; }
-        public float? TopTiltAnchor { get; set; }
         // Worth by player rank (LeaderboardsRefresh.RefreshWorthByRank): each score's pp / the player's top pp, averaged over
         // the map's scores by the players ranked in that range (#1-20, #21-100, #101-1000, #1001-3000, #3001-10000; more than
         // 75 ranked plays, as Megametric75), divided by what maps of its stars average (BalanceTuner.WorthReference) - 1.

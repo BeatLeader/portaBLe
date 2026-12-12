@@ -8,10 +8,8 @@ namespace portaBLe.Refresh
     // Rating constants the balance tuner can change without re-analysing any map; each is a simple transform of the stored
     // ratings:
     // - PassCalibration (AnalyzeMap.PASS_CALIBRATION_FACTOR): pass rating is proportional to it.
-    // - OneSaberNerf (AnalyzeMap, each hand half of the pass: 0.5, was ONE_SABER_NERF): pass *= 1 - (1 - handsRatio) * nerf.
-    //   handsRatio isn't stored, so only OneSaber maps (handsRatio 0) are transformed, although one-handed Standard maps are
-    //   affected too in reality. Not tuned any more (OneSaber maps are balanced by PpFormula.OneSaberMultiplier); records what
-    //   the database was rated with (0.343 before 2026-11-06).
+    // - OneSaberNerf (AnalyzeMap.ONE_SABER_NERF): pass *= 1 - (1 - handsRatio) * nerf. handsRatio isn't stored, so only
+    //   OneSaber maps (handsRatio 0) are transformed, although one-handed Standard maps are affected too in reality.
     // - TechScaler (AnalyzeMap.BALANCED_TECH_SCALER): tech = swing tech * Ratings.TechPassFactor(pass) * scaler, so tech
     //   follows the new pass rating. Not tuned; records what the database was rated with.
     // - TechWeight (PpFormula.TechWeight): scales tech pp like TechScaler would, without changing the tech ratings, so this is
@@ -22,7 +20,7 @@ namespace portaBLe.Refresh
     public class RatingConstants
     {
         public double PassCalibration { get; set; } = 0.6917;
-        public double OneSaberNerf { get; set; } = 0.5;
+        public double OneSaberNerf { get; set; } = 0.343;
         public double TechScaler { get; set; } = 6.2457;
         // Follows the PpFormula default, since the tuner re-scores with the formula in code
         public double TechWeight { get; set; } = new PpFormula().TechWeight;
@@ -44,6 +42,7 @@ namespace portaBLe.Refresh
     // average, +0.2 = 20% more valuable). Each constant is moved until worth no longer depends on what it controls:
     //   PassCalibration -> share of pass pp at the predicted acc
     //   TechWeight      -> share of tech pp at the predicted acc
+    //   OneSaberNerf    -> OneSaber maps vs Standard maps of the same stars
     //   AccOffset       -> the 20% of maps with the highest predicted acc vs the 20% with the lowest
     // AccScale is the reference and isn't tuned: pass, acc and tech shares add up to 100%, so only two of the three can be
     // balanced against each other, and scaling all three together only changes the pp level.
@@ -253,6 +252,8 @@ namespace portaBLe.Refresh
             {
                 foreach (var knob in Knobs)
                 {
+                    if (knob.Name == nameof(RatingConstants.OneSaberNerf) && result.OneSaberMaps < MinOneSaberMaps) continue;
+
                     var sweep = new KnobSweep { Knob = knob.Name, Target = knob.TargetLabel, Round = round };
                     foreach (var value in knob.Grid(knob.Get(best), round))
                     {
@@ -472,6 +473,14 @@ namespace portaBLe.Refresh
             },
             new Knob
             {
+                Name = nameof(RatingConstants.OneSaberNerf),
+                TargetLabel = "OneSaber maps' worth minus Standard maps' of the same stars",
+                Get = c => c.OneSaberNerf, Set = (c, v) => c.OneSaberNerf = v,
+                Target = b => b.OneSaberGap,
+                Grid = (center, round) => Enumerable.Range(-3, 7).Select(i => Math.Clamp(center + i * 0.1 / round, 0, 0.95)).Distinct().ToArray(),
+            },
+            new Knob
+            {
                 Name = nameof(RatingConstants.AccOffset),
                 TargetLabel = "Worth of the 20% easiest-acc maps minus the 20% hardest",
                 Get = c => c.AccOffset, Set = (c, v) => c.AccOffset = v,
@@ -547,8 +556,6 @@ namespace portaBLe.Refresh
                     Curve = lb.Curve,
                     HitDistance = lb.HitDistance,
                     HardSwingRatio = lb.HardSwingRatio,
-                    TopTilt = lb.TopTilt, TopTiltAnchor = lb.TopTiltAnchor,
-                    NoteCount = lb.NoteCount, NoteSpan = lb.NoteSpan,
                     PassRating = pass,
                     TechRating = tech,
                     AccRating = acc,
@@ -556,9 +563,11 @@ namespace portaBLe.Refresh
                 var mod = lb.ModifiersRating;
                 if (mod != null)
                 {
-                    var (ssPass, ssTech, ssAcc) = Transform(mod.SSPassRating, mod.SSTechRating, mod.SSAccRating, mod.SSPredictedAcc, lb.HitDistance, lb.HardSwingRatio, oneSaber, from, to);
-                    var (fsPass, fsTech, fsAcc) = Transform(mod.FSPassRating, mod.FSTechRating, mod.FSAccRating, mod.FSPredictedAcc, lb.HitDistance, lb.HardSwingRatio, oneSaber, from, to);
-                    var (sfPass, sfTech, sfAcc) = Transform(mod.SFPassRating, mod.SFTechRating, mod.SFAccRating, mod.SFPredictedAcc, lb.HitDistance, lb.HardSwingRatio, oneSaber, from, to);
+                    // Their high pass correction follows the nomod pass when AccRating.SpeedHighPassFromNomod is on
+                    (double, double)? speedHighPass = global::RatingAPI.Controllers.AccRating.SpeedHighPassFromNomod ? (lb.PassRating, pass) : null;
+                    var (ssPass, ssTech, ssAcc) = Transform(mod.SSPassRating, mod.SSTechRating, mod.SSAccRating, mod.SSPredictedAcc, lb.HitDistance, lb.HardSwingRatio, oneSaber, from, to, speedHighPass);
+                    var (fsPass, fsTech, fsAcc) = Transform(mod.FSPassRating, mod.FSTechRating, mod.FSAccRating, mod.FSPredictedAcc, lb.HitDistance, lb.HardSwingRatio, oneSaber, from, to, speedHighPass);
+                    var (sfPass, sfTech, sfAcc) = Transform(mod.SFPassRating, mod.SFTechRating, mod.SFAccRating, mod.SFPredictedAcc, lb.HitDistance, lb.HardSwingRatio, oneSaber, from, to, speedHighPass);
                     copy.ModifiersRating = new ModifiersRating
                     {
                         Id = mod.Id,
@@ -588,8 +597,9 @@ namespace portaBLe.Refresh
             };
         }
 
+        // nomodPass: a speed modifier's map's nomod pass rating before and after (its high pass correction's), null: nomod
         private static (float Pass, float Tech, float Acc) Transform(float pass, float tech, float accRating, float predictedAcc, float hitDistance, float hardSwingRatio, bool oneSaber,
-            RatingConstants from, RatingConstants to)
+            RatingConstants from, RatingConstants to, (double Old, double New)? nomodPass = null)
         {
             double newPass = pass * (to.PassCalibration / from.PassCalibration);
             if (oneSaber)
@@ -609,11 +619,12 @@ namespace portaBLe.Refresh
             double newAcc = accRating;
             if (predictedAcc > 0)
             {
-                // Same as AccRating.GetRating, with its corrections (the hard swing one follows the new pass)
-                double effective = global::RatingAPI.Controllers.AccRating.EffectiveAcc(predictedAcc, hitDistance);
-                double oldBase = from.AccScale / global::RatingAPI.Controllers.AccRating.Curve(predictedAcc, effective + from.AccOffset)
+                // Same as AccRating.GetRating, with its corrections (the high pass one follows the new pass)
+                double oldEffective = global::RatingAPI.Controllers.AccRating.EffectiveAcc(predictedAcc, pass, hitDistance, nomodPass?.Old);
+                double newEffective = global::RatingAPI.Controllers.AccRating.EffectiveAcc(predictedAcc, newPass, hitDistance, nomodPass?.New);
+                double oldBase = from.AccScale / global::RatingAPI.Controllers.AccRating.Curve(predictedAcc, oldEffective + from.AccOffset)
                     * global::RatingAPI.Controllers.AccRating.HardSwingMultiplier(pass, hardSwingRatio);
-                double newBase = to.AccScale / global::RatingAPI.Controllers.AccRating.Curve(predictedAcc, effective + to.AccOffset)
+                double newBase = to.AccScale / global::RatingAPI.Controllers.AccRating.Curve(predictedAcc, newEffective + to.AccOffset)
                     * global::RatingAPI.Controllers.AccRating.HardSwingMultiplier(newPass, hardSwingRatio);
                 if (oldBase > 0 && double.IsFinite(newBase)) newAcc = accRating * newBase / oldBase;
             }
@@ -646,11 +657,11 @@ namespace portaBLe.Refresh
             Parallel.For(0, data.Maps.Length, m =>
             {
                 var lb = data.Maps[m].Leaderboard;
-                prepared[m * speedCount] = global::RatingAPI.Pp.PpCalculator.Prepare(new global::RatingAPI.Pp.MapRatings(lb.AccRating, lb.PassRating, lb.TechRating, lb.Curve, lb.PredictedAcc, IsOneSaber(lb), lb.TopTilt ?? 0, lb.TopTiltAnchor ?? 0, ReplayUtils.ShortTop(lb.NoteCount, lb.NoteSpan)));
+                prepared[m * speedCount] = global::RatingAPI.Pp.PpCalculator.Prepare(new global::RatingAPI.Pp.MapRatings(lb.AccRating, lb.PassRating, lb.TechRating, lb.Curve, lb.PredictedAcc));
                 if (lb.ModifiersRating == null) return;
                 for (int k = 1; k < speedCount; k++)
                 {
-                    prepared[m * speedCount + k] = global::RatingAPI.Pp.PpCalculator.Prepare(ReplayUtils.SpeedRatings(lb.ModifiersRating, WorthSpeeds[k], lb.Curve, IsOneSaber(lb))!.Value with { ShortTop = ReplayUtils.ShortTop(lb.NoteCount, lb.NoteSpan) }, true);
+                    prepared[m * speedCount + k] = global::RatingAPI.Pp.PpCalculator.Prepare(ReplayUtils.SpeedRatings(lb.ModifiersRating, WorthSpeeds[k], lb.Curve)!.Value);
                 }
             });
 
@@ -1351,7 +1362,7 @@ namespace portaBLe.Refresh
             {
                 var lb = (kinds ?? data).Maps[m].Leaderboard;
                 if (lb.PredictedAcc <= 0 || lb.PredictedAcc >= 1) return;
-                var (_, _, passPp, accPp, techPp) = ReplayUtils.PpFromScore(lb.PredictedAcc, "", null, lb.AccRating, lb.PassRating, lb.TechRating, null, lb.PredictedAcc, IsOneSaber(lb));
+                var (_, _, passPp, accPp, techPp) = ReplayUtils.PpFromScore(lb.PredictedAcc, "", null, lb.AccRating, lb.PassRating, lb.TechRating, null, lb.PredictedAcc);
                 double total = passPp + accPp + techPp;
                 if (total <= 0) return;
                 passShare[m] = passPp / total;
@@ -1470,7 +1481,7 @@ namespace portaBLe.Refresh
                 var atPredicted = maps
                     .Select(m => data.Maps[m].Leaderboard)
                     .Where(lb => lb.PredictedAcc > 0 && lb.PredictedAcc < 1)
-                    .Select(lb => (double)ReplayUtils.PpFromScore(lb.PredictedAcc, "", null, lb.AccRating, lb.PassRating, lb.TechRating, null, lb.PredictedAcc, IsOneSaber(lb)).Item1)
+                    .Select(lb => (double)ReplayUtils.PpFromScore(lb.PredictedAcc, "", null, lb.AccRating, lb.PassRating, lb.TechRating, null, lb.PredictedAcc).Item1)
                     .ToList();
                 var best = maps.Where(m => data.Maps[m].Scores.Length > 0).Select(m => (double)data.Maps[m].Scores.Max(s => e.Pp[s])).ToList();
                 bands.Add(new BandPoint
