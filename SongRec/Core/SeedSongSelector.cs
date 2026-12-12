@@ -6,8 +6,7 @@ namespace beatleader_songrec.Core;
 /// <summary>
 /// Selects the target player's seed songs SmartSongSuggest-style ("comparative best"): their top
 /// plays reordered by how many scorers on each leaderboard beat the player's PP, favoring songs
-/// where the player is comparatively strong. SmartSongSuggest's dropping of the weakest quarter
-/// of plays is omitted (it didn't help).
+/// where the player is comparatively strong.
 /// </summary>
 public interface ISeedSongSelector
 {

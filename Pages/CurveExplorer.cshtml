@@ -1,4 +1,4 @@
-﻿@page "/curve-explorer"
+@page "/curve-explorer"
 @model portaBLe.Pages.CurveExplorerModel
 @{
     ViewData["Title"] = "Curve Explorer";
@@ -282,7 +282,7 @@
             return data.curves.reduce((best, c, i) => Math.abs(c.predicted - predicted) < Math.abs(data.curves[best].predicted - predicted) ? i : best, 0);
         }
 
-        // Sampling of Curve.GetCurve (in %): the base table, 0.5% steps from 60% to 95%, 0.05% steps from 95% to 100%
+        // Sampling of AccCurve.Build (in %): the base table, 0.5% steps from 60% to 95%, 0.05% steps from 95% to 100%
         // (and 2.5% steps under 60%, where the curve is a straight line, for the chart)
         const grid = Array.from(new Set(data.basePoints.map(q => q[0])
             .concat(Array.from({ length: 24 }, (_, i) => +(i * 2.5).toFixed(4)))
@@ -380,8 +380,8 @@
             return checked('topRelative') ? predicted + num('topShare') * (100 - predicted) : num('topKnee');
         }
 
-        // The map's curve with the corrections turned on: slider tilt and the low note nerf as in Curve.GetCurve (on its
-        // sampled points), then the acc curve power as in PpCalculator.GetPp (PpFormula.AccCurve, pivot at the star accuracy)
+        // The map's curve with the corrections turned on: slider tilt and the low note nerf as in AccCurve.Build (on its
+        // sampled points), then the acc curve power as in PpCalculator.PpOf (PpFormula.AccCurve, pivot at the star accuracy)
         function corrected(cur, field = 'mapStars') {
             starsField = field;
             const source = checked('usePerMap') ? cur.points : data.basePoints;
@@ -399,7 +399,7 @@
                 const m = noteMultiplier();
                 pts = pts.map(([x, y]) => [x, y * m]);
             }
-            // The acc curve power's pivot is the curve at the star accuracy without the top compression (PpCalculator.GetPp)
+            // The acc curve power's pivot is the curve at the star accuracy without the top compression (PpCalculator)
             const at96 = interp(pts, corr.starAccuracy);
             if (checked('useTop')) {
                 // Acc top compression (what-if): the curve above the knee rises slope as fast, from its value at the knee
@@ -569,7 +569,7 @@
             const minX = range.from, maxX = range.to;
             const xs = Array.from(new Set(curPoints.map(q => q[0]).concat(cur.points.map(q => q[0]), cmpPoints ? cmpPoints.map(q => q[0]) : [], [minX, maxX])))
                 .filter(x => x >= minX && x <= maxX).sort((a, b) => a - b);
-            // own: relative to the acc rating's reading of this curve (a score at the predicted acc + ACC_OFFSET)
+            // own: relative to the acc rating's reading of this curve (a score at the predicted acc + AccRating.Offset)
             const value = (pts, c, x) => {
                 const y = interp(pts, x);
                 if (mode === 'base') { const b = interp(data.basePoints, x); return b > 0 ? y / b : 1; }

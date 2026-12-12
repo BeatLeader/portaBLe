@@ -1,0 +1,72 @@
+using beatleader_analyzer.BeatmapScanner.Helper;
+using Analyzer.BeatmapScanner.Algorithm;
+using Analyzer.BeatmapScanner.Parity;
+using portaBLe.Balance;
+using portaBLe.Balance.Reweighting;
+using RatingAPI.Curves;
+using RatingAPI.Pp;
+using RatingAPI.Ratings;
+using System.Globalization;
+using System.Reflection;
+
+namespace portaBLe.Commands;
+
+// Settings given to a command as Group.Name=value (Pp.TechWeight=5.5), to try values without changing the code
+public static class CommandSettings
+{
+    // Each group's class, and the object that holds the values (null: static members)
+    private static readonly Dictionary<string, (Type Type, Func<object?> Target)> Groups = new()
+    {
+        ["Pp"] = (typeof(PpFormula), () => PpFormula.Current),
+        ["Curve"] = (typeof(CurveSettings), () => CurveSettings.Current),
+        ["Acc"] = (typeof(AccRating), () => null),
+        ["Speed"] = (typeof(SpeedBlend), () => null),
+        ["Worth"] = (typeof(WorthMeasure), () => null),
+        ["Fit"] = (typeof(PlayerAdjustedFit), () => null),
+        ["Reweight"] = (typeof(ReweightSettings), () => null),
+        ["Tuner"] = (typeof(BalanceTuner), () => null),
+        ["RatedWith"] = (typeof(RatingConstants), () => BalanceTuner.RatedWith),
+    };
+
+    public static IEnumerable<string> GroupNames => Groups.Keys.Append("Jumps").Append("Parity");
+
+    public static void Apply(string setting)
+    {
+        var (key, value) = Split(setting, '=');
+        if (key == "Parity") UseParity(value);
+        else
+        {
+            var (group, name) = Split(key, '.');
+            if (group == "Jumps") SustainedJumps.Set(name, Number(value));
+            else if (group == "Parity") ParityPredictor.Set(name, Number(value));
+            else if (Groups.TryGetValue(group, out var found)) Set(found.Type, found.Target(), name, value);
+            else throw new ArgumentException($"No setting group {group} (groups: {string.Join(", ", GroupNames)})");
+        }
+        Console.WriteLine($"{key} = {value}");
+    }
+
+    private static void Set(Type type, object? target, string name, string value)
+    {
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance;
+        object Converted(Type to) => Convert.ChangeType(value, to, CultureInfo.InvariantCulture);
+        if (type.GetProperty(name, flags) is { CanWrite: true } property) property.SetValue(target, Converted(property.PropertyType));
+        else if (type.GetField(name, flags) is { IsLiteral: false, IsInitOnly: false } field) field.SetValue(target, Converted(field.FieldType));
+        else throw new ArgumentException($"No setting {name} in {type.Name}");
+    }
+
+    // ml: the parity model. dp: the rule based predictor it replaced, to compare.
+    private static void UseParity(string name) => ParityModel.Current = name switch
+    {
+        "ml" => new MlParityModel(),
+        "dp" => null,
+        _ => throw new ArgumentException($"Parity={name}: ml or dp"),
+    };
+
+    private static double Number(string value) => double.Parse(value, CultureInfo.InvariantCulture);
+
+    private static (string Before, string After) Split(string text, char separator)
+    {
+        var parts = text.Split(separator, 2);
+        return parts.Length == 2 ? (parts[0], parts[1]) : throw new ArgumentException($"{text}: expected Group.Name=value");
+    }
+}

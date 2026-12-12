@@ -1,39 +1,30 @@
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
 using portaBLe.DB;
 using portaBLe.Services;
 
-namespace portaBLe.Pages
+namespace portaBLe.Pages;
+
+// A page about one database, chosen with ?db=
+public class BasePageModel : PageModel
 {
-    public class BasePageModel : PageModel
+    protected readonly DatabaseService _dbService;
+
+    public List<DatabaseConfig> AvailableDatabases { get; set; } = new();
+    public string SelectedDatabase { get; set; } = "";
+
+    public BasePageModel(DatabaseService dbService)
     {
-        protected readonly IDynamicDbContextService _dbService;
-        
-        public List<DatabaseConfig> AvailableDatabases { get; set; }
-        public string SelectedDatabase { get; set; }
-
-        public BasePageModel(IDynamicDbContextService dbService)
-        {
-            _dbService = dbService;
-        }
-
-        protected async Task InitializeDatabaseSelectionAsync(string selectedDb = null)
-        {
-            AvailableDatabases = await _dbService.GetAvailableDatabasesAsync();
-            
-            // No database asked for, or one that isn't listed or present anymore (an old link): the main database
-            SelectedDatabase = _dbService.ResolveDatabaseFileName(selectedDb);
-        }
-
-        protected DbContext GetDbContext()
-        {
-            return _dbService.CreateContext(SelectedDatabase);
-        }
-
-        protected DbContext GetDbContext(string dbFileName)
-        {
-            return _dbService.CreateContext(dbFileName);
-        }
+        _dbService = dbService;
     }
-}
 
+    // No database asked for, or one that isn't listed or present anymore (an old link): the main database
+    protected void SelectDatabase(string? requested)
+    {
+        AvailableDatabases = _dbService.GetAvailableDatabases();
+        SelectedDatabase = _dbService.ResolveDatabaseFileName(requested);
+    }
+
+    protected AppContext GetDbContext() => _dbService.CreateContext(SelectedDatabase);
+
+    protected AppContext GetDbContext(string dbFileName) => _dbService.CreateContext(dbFileName);
+}

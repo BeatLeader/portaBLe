@@ -10,25 +10,9 @@ using DbScore = portaBLe.DB.Score;
 namespace beatleader_songrec.Tools;
 
 /// <summary>
-/// Offline evaluation of the recommendations (temporal holdout): for players sampled across rank bands,
-/// hides each player's <see cref="HeldOutScores"/> most recent scores, runs the real
-/// <see cref="RecommendationPipeline"/> on what's left, and measures how its top 50 matches what the
-/// player went on to play. Each variant of a set (<see cref="VariantSets"/>) is compared, with a naive baseline (the most played
-/// unplayed maps within a star of the player's level), and against <see cref="Reference"/> player by player
-/// (the mean difference and its 95% interval: an interval across 0 is noise at this sample size).
-///
-/// Metrics, averaged over the players:
-/// - hit@50: share of the 50 suggestions the player played afterwards.
-/// - gainHit@50: share of the 50 suggestions played afterwards for more pp than the player's #50 play
-///   before (a play that entered their top 50).
-/// - gainRecall: share of the maps played afterwards that entered the top 50 which were suggested.
-/// - stars-level: median stars of the suggestions (nomod) minus the player's level
-///   (<see cref="RecommendationPipeline.PlayerLevel"/>).
-///
-/// Limits: the database keeps one score per player and leaderboard, so a map improved after the cutoff
-/// looks like a new play (and is hidden); other players' later scores stay in (the same for every
-/// variant); "played afterwards" partly reflects what the player would have played anyway.
-/// Run: dotnet run -c Release -- songreceval &lt;wwwroot/file.db&gt; [players].
+/// Offline evaluation of the recommendations: hides players' most recent scores, runs the pipeline on
+/// what's left and measures how its suggestions match what they went on to play, for the variants of a
+/// set (<see cref="VariantSets"/>) and a naive baseline. See docs/song-recommendations.md.
 /// </summary>
 public static class RecommendationEvaluation
 {
@@ -39,8 +23,7 @@ public static class RecommendationEvaluation
     private static readonly (int From, int To)[] RankBands = [(1, 500), (500, 2000), (2000, 6000), (6000, 15000), (15000, 40000)];
     private const string Baseline = "Popular at level";
 
-    // Sets of pipeline options to compare (songreceval's [set] argument), each against the current defaults.
-    // Results of past experiments are in CHANGELOG.md.
+    // Pipeline options to compare with the current defaults
     public const string Reference = "Current";
     private static readonly RecommendationOptions Current = new();
     private static readonly double[] WeightSteps = [0, 25, 50, 75, 100];
@@ -63,7 +46,7 @@ public static class RecommendationEvaluation
             .Prepend((Reference, Current)).ToArray(),
         ["seeds"] = new[] { 25, 50, 75, 100 }.Select(n => ($"Seeds {n}", Current with { SeedCount = n }))
             .Prepend((Reference, Current)).ToArray(),
-        ["offset"] = new double[] { -1.7, -0.87, 0.87, 1.7 }   // -2, -1, 1, 2 on the old prod-scale stars
+        ["offset"] = new double[] { -1.7, -0.87, 0.87, 1.7 }
             .Select(o => ($"Offset {o:+0.0#;-0.0#}", Current with { LevelOffset = o }))
             .Prepend((Reference, Current)).ToArray(),
         ["neutral"] = new double[] { 0, 1, 2, 5, 8 }.Select(k => ($"Neutral {k}", Current with { NeutralPlayers = k }))
@@ -140,7 +123,7 @@ public static class RecommendationEvaluation
                 }
                 var pastIds = past.Select(s => s.LeaderboardId).ToHashSet();
                 lists[Baseline] = leaderboards
-                    .Where(l => Math.Abs(l.Value.Stars - level) <= 0.87 && !pastIds.Contains(l.Key))   // 1 on the old prod-scale stars
+                    .Where(l => Math.Abs(l.Value.Stars - level) <= 0.87 && !pastIds.Contains(l.Key))
                     .OrderByDescending(l => l.Value.Count)
                     .ThenBy(l => l.Key, StringComparer.Ordinal)
                     .Take(SuggestionCount)

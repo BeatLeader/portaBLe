@@ -5,9 +5,7 @@ namespace beatleader_songrec.Core;
 
 /// <summary>
 /// Scores the candidate song pool produced by <see cref="ILinkedPlayerFinder"/> using a
-/// SmartSongSuggest-style multiplicative model, Style x Easier, and returns the top-ranked
-/// candidates. SmartSongSuggest's Overweight factor is omitted: it favors harder maps and hurts
-/// results once Easier is on.
+/// SmartSongSuggest-style multiplicative model, Style x Easier, and returns the best candidates.
 /// </summary>
 public interface ISongScorer
 {
@@ -41,7 +39,7 @@ public sealed class SongScorer : ISongScorer
     /// of its range (1 star under / above it): the logistic 1 / (1 + e^(stars above level / scale)).
     /// About the spread of the maps that enter players' top 50 around their level.
     /// </summary>
-    private const double EasierScaleStars = 0.87;   // (was 1 on the old prod-scale stars, 1.1653 x (pp / 83.6925)^1.17507)
+    private const double EasierScaleStars = 0.87;
 
     /// <summary>Compressed multiplicative range for the Style and Easier factors.</summary>
     private const double FactorRangeMin = 0.5d;

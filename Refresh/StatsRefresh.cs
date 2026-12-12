@@ -1,282 +1,91 @@
 using Microsoft.EntityFrameworkCore;
 using portaBLe.DB;
-using System.Collections.Concurrent;
 
-namespace portaBLe.Refresh
+namespace portaBLe.Refresh;
+
+// The Database Metrics page's numbers (Stats): one row per mode, and one for all of them (ModeName "")
+public static class StatsRefresh
 {
-    public class LeaderboardData
+    private const int TopMaps = 50;
+
+    private record MapScore(string LeaderboardId, float Pp);
+
+    public static async Task Run(AppContext dbContext)
     {
-        public string Id { get; set; }
-        public string ModeName { get; set; }
-        public int OutlierCount { get; set; }
-        public int Count { get; set; }
-        public float Megametric { get; set; }
-        public float Megametric40 { get; set; }
-        public float Megametric75 { get; set; }
-        public float Megametric125 { get; set; }
-        public float Stars { get; set; }
-        public float AccRating { get; set; }
-        public float PassRating { get; set; }
-        public float TechRating { get; set; }
+        Console.WriteLine("Recalculating the database statistics");
+        var leaderboards = await dbContext.Leaderboards.AsNoTracking().Select(l => new Leaderboard
+        {
+            Id = l.Id, ModeName = l.ModeName, OutlierCount = l.OutlierCount, Count = l.Count,
+            Megametric = l.Megametric, Megametric40 = l.Megametric40, Megametric75 = l.Megametric75, Megametric125 = l.Megametric125,
+            Stars = l.Stars, AccRating = l.AccRating, PassRating = l.PassRating, TechRating = l.TechRating,
+        }).ToListAsync();
+        // The lowest pp count is at 600
+        var scores = await dbContext.Scores.Where(s => s.Pp >= 600).Select(s => new MapScore(s.LeaderboardId, s.Pp)).ToListAsync();
+        var players = await dbContext.Players.AsNoTracking().Where(p => p.Pp > 0)
+            .Select(p => new Player { Pp = p.Pp, AccPp = p.AccPp, TechPp = p.TechPp, PassPp = p.PassPp }).ToListAsync();
+
+        var modes = leaderboards.Select(l => l.ModeName).Distinct().Prepend("");
+        var stats = modes.Select(mode => Calculate(mode, mode == "" ? leaderboards : leaderboards.Where(l => l.ModeName == mode).ToList(), scores, players)).ToList();
+
+        await dbContext.Stats.ExecuteDeleteAsync();
+        dbContext.Stats.AddRange(stats);
+        await dbContext.SaveChangesAsync();
     }
 
-    public class ScoreData
+    private static Stats Calculate(string mode, List<Leaderboard> leaderboards, List<MapScore> scores, List<Player> players)
     {
-        public string LeaderboardId { get; set; }
-        public float Pp { get; set; }
-    }
+        var stats = new Stats { ModeName = mode };
+        if (leaderboards.Count == 0) return stats;
 
-    public class PlayerData
-    {
-        public float Pp { get; set; }
-        public float AccPp { get; set; }
-        public float TechPp { get; set; }
-        public float PassPp { get; set; }
-    }
+        var withOutliers = leaderboards.Where(l => l.OutlierCount > 0).ToList();
+        stats.TotalOutlier = withOutliers.Sum(l => l.OutlierCount);
+        stats.AvgOutlierPercentage = withOutliers.Select(l => l.Count > 0 ? (float)l.OutlierCount / l.Count * 100 : 0).DefaultIfEmpty().Average();
 
-    public class StatsRefresh
-    {
-        public static async Task Refresh(AppContext dbContext)
+        float TopAverage(Func<Leaderboard, float> metric) => leaderboards.Select(metric).OrderByDescending(v => v).Take(TopMaps).Average();
+        stats.AvgMegametric = TopAverage(l => l.Megametric);
+        stats.AvgMegametric40 = TopAverage(l => l.Megametric40);
+        stats.AvgMegametric75 = TopAverage(l => l.Megametric75);
+        stats.AvgMegametric125 = TopAverage(l => l.Megametric125);
+
+        var ids = leaderboards.Select(l => l.Id).ToHashSet();
+        var pps = scores.Where(s => ids.Contains(s.LeaderboardId)).Select(s => s.Pp).ToList();
+        stats.PpCount600 = pps.Count(pp => pp >= 600);
+        stats.PpCount700 = pps.Count(pp => pp >= 700);
+        stats.PpCount800 = pps.Count(pp => pp >= 800);
+        stats.PpCount900 = pps.Count(pp => pp >= 900);
+        stats.PpCount1000 = pps.Count(pp => pp >= 1000);
+
+        stats.HighestStarRating = leaderboards.Max(l => l.Stars);
+        stats.HighestAccRating = leaderboards.Max(l => l.AccRating);
+        stats.HighestPassRating = leaderboards.Max(l => l.PassRating);
+        stats.HighestTechRating = leaderboards.Max(l => l.TechRating);
+
+        // The players' are the same for every mode
+        float[] Ranks(Func<Player, float> pp)
         {
-            Console.WriteLine("Calculating database statistics...");
-
-            // Create the Stats table if it doesn't exist
-            try
-            {
-                await dbContext.Database.ExecuteSqlRawAsync(
-                    @"CREATE TABLE IF NOT EXISTS Stats (
-                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                        ModeName TEXT,
-                        TotalOutlier INTEGER DEFAULT 0,
-                        AvgOutlierPercentage REAL DEFAULT 0,
-                        AvgMegametric REAL DEFAULT 0,
-                        AvgMegametric40 REAL DEFAULT 0,
-                        AvgMegametric75 REAL DEFAULT 0,
-                        AvgMegametric125 REAL DEFAULT 0,
-                        PpCount600 INTEGER DEFAULT 0,
-                        PpCount700 INTEGER DEFAULT 0,
-                        PpCount800 INTEGER DEFAULT 0,
-                        PpCount900 INTEGER DEFAULT 0,
-                        PpCount1000 INTEGER DEFAULT 0,
-                        HighestStarRating REAL DEFAULT 0,
-                        HighestAccRating REAL DEFAULT 0,
-                        HighestPassRating REAL DEFAULT 0,
-                        HighestTechRating REAL DEFAULT 0,
-                        Top1PP REAL DEFAULT 0,
-                        Top10PP REAL DEFAULT 0,
-                        Top100PP REAL DEFAULT 0,
-                        Top1000PP REAL DEFAULT 0,
-                        Top2000PP REAL DEFAULT 0,
-                        Top5000PP REAL DEFAULT 0,
-                        Top10000PP REAL DEFAULT 0,
-                        Top1AccPP REAL DEFAULT 0,
-                        Top10AccPP REAL DEFAULT 0,
-                        Top100AccPP REAL DEFAULT 0,
-                        Top1000AccPP REAL DEFAULT 0,
-                        Top2000AccPP REAL DEFAULT 0,
-                        Top5000AccPP REAL DEFAULT 0,
-                        Top10000AccPP REAL DEFAULT 0,
-                        Top1PassPP REAL DEFAULT 0,
-                        Top10PassPP REAL DEFAULT 0,
-                        Top100PassPP REAL DEFAULT 0,
-                        Top1000PassPP REAL DEFAULT 0,
-                        Top2000PassPP REAL DEFAULT 0,
-                        Top5000PassPP REAL DEFAULT 0,
-                        Top10000PassPP REAL DEFAULT 0,
-                        Top1TechPP REAL DEFAULT 0,
-                        Top10TechPP REAL DEFAULT 0,
-                        Top100TechPP REAL DEFAULT 0,
-                        Top1000TechPP REAL DEFAULT 0,
-                        Top2000TechPP REAL DEFAULT 0,
-                        Top5000TechPP REAL DEFAULT 0,
-                        Top10000TechPP REAL DEFAULT 0
-                    )");
-            }
-            catch
-            {
-                // Table already exists
-            }
-
-            await dbContext.Database.ExecuteSqlRawAsync("DELETE FROM Stats");
-
-            // Load all data once to avoid repeated database queries
-            Console.WriteLine("Loading leaderboards data...");
-            var allLeaderboards = await dbContext.Leaderboards
-                .Select(l => new LeaderboardData
-                {
-                    Id = l.Id,
-                    ModeName = l.ModeName,
-                    OutlierCount = l.OutlierCount,
-                    Count = l.Count,
-                    Megametric = l.Megametric,
-                    Megametric40 = l.Megametric40,
-                    Megametric75 = l.Megametric75,
-                    Megametric125 = l.Megametric125,
-                    Stars = l.Stars,
-                    AccRating = l.AccRating,
-                    PassRating = l.PassRating,
-                    TechRating = l.TechRating
-                })
-                .ToListAsync();
-
-            Console.WriteLine("Loading scores data...");
-            var allScores = await dbContext.Scores
-                .Select(s => new ScoreData { LeaderboardId = s.LeaderboardId, Pp = s.Pp })
-                .ToListAsync();
-
-            Console.WriteLine("Loading players data...");
-            var allPlayers = await dbContext.Players
-                .Where(p => p.Pp > 0)
-                .Select(p => new PlayerData { Pp = p.Pp, AccPp = p.AccPp, TechPp = p.TechPp, PassPp = p.PassPp })
-                .ToListAsync();
-
-            var characteristics = allLeaderboards
-                .Select(l => l.ModeName)
-                .Distinct()
-                .ToList();
-
-            // "" is the "All" characteristic
-            characteristics.Insert(0, "");
-
-            Console.WriteLine($"Calculating stats for {characteristics.Count} characteristics...");
-
-            var statsList = new ConcurrentBag<Stats>();
-
-            await Parallel.ForEachAsync(characteristics,
-                new ParallelOptions { MaxDegreeOfParallelism = Program.CoreCount },
-                async (characteristic, ct) =>
-                {
-                    var characteristicName = string.IsNullOrEmpty(characteristic) ? "All" : characteristic;
-                    Console.WriteLine($"Calculating stats for: {characteristicName}");
-
-                    var stats = CalculateStatsForCharacteristic(
-                        characteristic,
-                        allLeaderboards,
-                        allScores,
-                        allPlayers);
-
-                    statsList.Add(stats);
-                    await Task.CompletedTask;
-                });
-
-            foreach (var stats in statsList)
-            {
-                dbContext.Stats.Add(stats);
-            }
-
-            await dbContext.SaveChangesAsync();
-            Console.WriteLine($"Complete! Statistics calculation finished. Total time: {Program.Stopwatch.ElapsedMilliseconds / 1000} seconds");
+            var ordered = players.Select(pp).OrderByDescending(v => v).ToList();
+            return new[] { 1, 10, 100, 1000, 2000, 5000, 10000 }.Select(rank => rank <= ordered.Count ? ordered[rank - 1] : 0).ToArray();
         }
-
-        private static Stats CalculateStatsForCharacteristic(
-            string characteristic,
-            List<LeaderboardData> allLeaderboards,
-            List<ScoreData> allScores,
-            List<PlayerData> allPlayers)
+        if (Ranks(p => p.Pp) is [var pp1, var pp10, var pp100, var pp1000, var pp2000, var pp5000, var pp10000])
         {
-            var stats = new Stats
-            {
-                ModeName = string.IsNullOrEmpty(characteristic) ? "" : characteristic
-            };
-
-            var leaderboards = string.IsNullOrEmpty(characteristic)
-                ? allLeaderboards
-                : allLeaderboards.Where(l => l.ModeName == characteristic).ToList();
-
-            if (leaderboards.Count == 0)
-            {
-                return stats;
-            }
-
-            var leaderboardIds = leaderboards.Select(l => l.Id).ToHashSet();
-
-            // Outlier metrics
-            var outlierLeaderboards = leaderboards.Where(l => l.OutlierCount > 0).ToList();
-            stats.TotalOutlier = outlierLeaderboards.Sum(l => l.OutlierCount);
-            stats.AvgOutlierPercentage = outlierLeaderboards.Any()
-                ? (float)outlierLeaderboards.Average(l => l.Count > 0 ? (float)l.OutlierCount / l.Count * 100 : 0)
-                : 0;
-
-            // Megametric averages (top 50 by each metric)
-            var topMegametric = leaderboards.OrderByDescending(l => l.Megametric).Take(50).ToList();
-            stats.AvgMegametric = topMegametric.Any() ? topMegametric.Average(l => l.Megametric) : 0;
-
-            var topMegametric125 = leaderboards.OrderByDescending(l => l.Megametric125).Take(50).ToList();
-            stats.AvgMegametric125 = topMegametric125.Any() ? topMegametric125.Average(l => l.Megametric125) : 0;
-
-            var topMegametric75 = leaderboards.OrderByDescending(l => l.Megametric75).Take(50).ToList();
-            stats.AvgMegametric75 = topMegametric75.Any() ? topMegametric75.Average(l => l.Megametric75) : 0;
-
-            var topMegametric40 = leaderboards.OrderByDescending(l => l.Megametric40).Take(50).ToList();
-            stats.AvgMegametric40 = topMegametric40.Any() ? topMegametric40.Average(l => l.Megametric40) : 0;
-
-            // Score counts by pp threshold
-            var characteristicScores = allScores.Where(s => leaderboardIds.Contains(s.LeaderboardId)).ToList();
-
-            foreach (var score in characteristicScores)
-            {
-                float pp = score.Pp;
-                if (pp >= 1000) stats.PpCount1000++;
-                if (pp >= 900) stats.PpCount900++;
-                if (pp >= 800) stats.PpCount800++;
-                if (pp >= 700) stats.PpCount700++;
-                if (pp >= 600) stats.PpCount600++;
-            }
-
-            // Highest ratings
-            stats.HighestStarRating = leaderboards.Max(l => l.Stars);
-            stats.HighestAccRating = leaderboards.Max(l => l.AccRating);
-            stats.HighestPassRating = leaderboards.Max(l => l.PassRating);
-            stats.HighestTechRating = leaderboards.Max(l => l.TechRating);
-
-            // Player rankings are global, the same for every characteristic
-            SetPlayerRankingStats(stats, allPlayers);
-
-            return stats;
+            (stats.Top1PP, stats.Top10PP, stats.Top100PP, stats.Top1000PP) = (pp1, pp10, pp100, pp1000);
+            (stats.Top2000PP, stats.Top5000PP, stats.Top10000PP) = (pp2000, pp5000, pp10000);
         }
-
-        private static void SetPlayerRankingStats(Stats stats, List<PlayerData> allPlayers)
+        if (Ranks(p => p.AccPp) is [var acc1, var acc10, var acc100, var acc1000, var acc2000, var acc5000, var acc10000])
         {
-            var playersByPp = allPlayers.OrderByDescending(p => p.Pp).ToList();
-            stats.Top1PP = GetAtOrDefault(playersByPp, 0, p => p.Pp);
-            stats.Top10PP = GetAtOrDefault(playersByPp, 9, p => p.Pp);
-            stats.Top100PP = GetAtOrDefault(playersByPp, 99, p => p.Pp);
-            stats.Top1000PP = GetAtOrDefault(playersByPp, 999, p => p.Pp);
-            stats.Top2000PP = GetAtOrDefault(playersByPp, 1999, p => p.Pp);
-            stats.Top5000PP = GetAtOrDefault(playersByPp, 4999, p => p.Pp);
-            stats.Top10000PP = GetAtOrDefault(playersByPp, 9999, p => p.Pp);
-
-            var playersByAccPp = allPlayers.OrderByDescending(p => p.AccPp).ToList();
-            stats.Top1AccPP = GetAtOrDefault(playersByAccPp, 0, p => p.AccPp);
-            stats.Top10AccPP = GetAtOrDefault(playersByAccPp, 9, p => p.AccPp);
-            stats.Top100AccPP = GetAtOrDefault(playersByAccPp, 99, p => p.AccPp);
-            stats.Top1000AccPP = GetAtOrDefault(playersByAccPp, 999, p => p.AccPp);
-            stats.Top2000AccPP = GetAtOrDefault(playersByAccPp, 1999, p => p.AccPp);
-            stats.Top5000AccPP = GetAtOrDefault(playersByAccPp, 4999, p => p.AccPp);
-            stats.Top10000AccPP = GetAtOrDefault(playersByAccPp, 9999, p => p.AccPp);
-
-            var playersByTechPp = allPlayers.OrderByDescending(p => p.TechPp).ToList();
-            stats.Top1TechPP = GetAtOrDefault(playersByTechPp, 0, p => p.TechPp);
-            stats.Top10TechPP = GetAtOrDefault(playersByTechPp, 9, p => p.TechPp);
-            stats.Top100TechPP = GetAtOrDefault(playersByTechPp, 99, p => p.TechPp);
-            stats.Top1000TechPP = GetAtOrDefault(playersByTechPp, 999, p => p.TechPp);
-            stats.Top2000TechPP = GetAtOrDefault(playersByTechPp, 1999, p => p.TechPp);
-            stats.Top5000TechPP = GetAtOrDefault(playersByTechPp, 4999, p => p.TechPp);
-            stats.Top10000TechPP = GetAtOrDefault(playersByTechPp, 9999, p => p.TechPp);
-
-            var playersByPassPp = allPlayers.OrderByDescending(p => p.PassPp).ToList();
-            stats.Top1PassPP = GetAtOrDefault(playersByPassPp, 0, p => p.PassPp);
-            stats.Top10PassPP = GetAtOrDefault(playersByPassPp, 9, p => p.PassPp);
-            stats.Top100PassPP = GetAtOrDefault(playersByPassPp, 99, p => p.PassPp);
-            stats.Top1000PassPP = GetAtOrDefault(playersByPassPp, 999, p => p.PassPp);
-            stats.Top2000PassPP = GetAtOrDefault(playersByPassPp, 1999, p => p.PassPp);
-            stats.Top5000PassPP = GetAtOrDefault(playersByPassPp, 4999, p => p.PassPp);
-            stats.Top10000PassPP = GetAtOrDefault(playersByPassPp, 9999, p => p.PassPp);
+            (stats.Top1AccPP, stats.Top10AccPP, stats.Top100AccPP, stats.Top1000AccPP) = (acc1, acc10, acc100, acc1000);
+            (stats.Top2000AccPP, stats.Top5000AccPP, stats.Top10000AccPP) = (acc2000, acc5000, acc10000);
         }
-
-        private static float GetAtOrDefault(List<PlayerData> list, int index, Func<PlayerData, float> selector)
+        if (Ranks(p => p.TechPp) is [var tech1, var tech10, var tech100, var tech1000, var tech2000, var tech5000, var tech10000])
         {
-            return index < list.Count ? selector(list[index]) : 0;
+            (stats.Top1TechPP, stats.Top10TechPP, stats.Top100TechPP, stats.Top1000TechPP) = (tech1, tech10, tech100, tech1000);
+            (stats.Top2000TechPP, stats.Top5000TechPP, stats.Top10000TechPP) = (tech2000, tech5000, tech10000);
         }
+        if (Ranks(p => p.PassPp) is [var pass1, var pass10, var pass100, var pass1000, var pass2000, var pass5000, var pass10000])
+        {
+            (stats.Top1PassPP, stats.Top10PassPP, stats.Top100PassPP, stats.Top1000PassPP) = (pass1, pass10, pass100, pass1000);
+            (stats.Top2000PassPP, stats.Top5000PassPP, stats.Top10000PassPP) = (pass2000, pass5000, pass10000);
+        }
+        return stats;
     }
 }

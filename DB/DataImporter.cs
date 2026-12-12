@@ -1,71 +1,74 @@
-﻿using System;
-using Microsoft.EntityFrameworkCore;
-using System.Collections.Generic;
-using System.Linq;
-using System.Collections.Concurrent;
-using System.Diagnostics;
-using Z.EntityFramework.Extensions;
+﻿using Microsoft.EntityFrameworkCore;
 using portaBLe.Refresh;
+using ProtoBuf;
+using System.IO.Compression;
 
-namespace portaBLe.DB
+namespace portaBLe.DB;
+
+// Fills a new database from BeatLeader's dump: a zip with one protobuf BigExportResponse
+public static class DataImporter
 {
-    public static class DataImporter
+    public static async Task Import(string dumpPath, AppContext dbContext)
     {
-        public static void ImportData(BigExportResponse export, AppContext dbContext)
+        var dump = Read(dumpPath);
+        // A failed import is started over: no journal or sync to disk needed. They're settings of the open connection.
+        await dbContext.Database.OpenConnectionAsync();
+        await dbContext.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;");
+
+        var leaderboards = dump.Maps.Select(ToLeaderboard).ToList();
+        var modifiers = leaderboards.Select(lb => lb.ModifiersRating).OfType<ModifiersRating>().ToList();
+        for (int i = 0; i < modifiers.Count; i++) modifiers[i].Id = i + 1;
+        var players = dump.Players.Select(p => new Player { Id = p.Id, Name = p.Name, Country = p.Country, Avatar = p.Avatar }).ToList();
+        var scores = dump.Scores.Select(s => new Score
         {
-            dbContext.ChangeTracker.AutoDetectChangesEnabled = false;
+            Id = s.Id,
+            PlayerId = s.PlayerId,
+            LeaderboardId = s.LeaderboardId,
+            Timepost = s.Timepost,
+            Accuracy = s.Accuracy,
+            Modifiers = s.Modifiers,
+            FC = s.FC,
+            FCAcc = s.FCAcc,
+        }).ToList();
 
-            // No rollback journal or fsync: faster bulk import
-            dbContext.Database.ExecuteSql($"PRAGMA journal_mode=OFF;");
-            dbContext.Database.ExecuteSql($"PRAGMA synchronous=OFF;");
+        await dbContext.BulkInsertAsync(modifiers);
+        await dbContext.BulkInsertAsync(leaderboards, ("ModifiersRatingId", lb => lb.ModifiersRating?.Id));
+        await dbContext.BulkInsertAsync(players);
+        await dbContext.BulkInsertAsync(scores);
+        await dbContext.Database.CloseConnectionAsync();
+        Console.WriteLine($"Imported {leaderboards.Count} leaderboards, {players.Count} players and {scores.Count} scores");
+    }
 
-            var leaderboards = export.Maps.Select(map => new Leaderboard
-            {
-                Id = map.Id,
-                Name = map.Name,
-                Hash = map.Hash,
-                SongId = map.SongId,
-                ModeName = map.ModeName,
-                DifficultyName = map.DifficultyName,
-                PassRating = map.PassRating ?? 0,
-                AccRating = map.AccRating ?? 0,
-                TechRating = map.TechRating ?? 0,
-                PredictedAcc = map.PredictedAcc ?? 0,
-                BombAvoidances = map.BombAvoidances ?? 0,
-                LinearPercent = map.LinearPercent ?? 0,
-                MultiPercentage = map.MultiPercentage ?? 0,
-                ParityErrors = map.ParityErrors ?? 0,
-                ModifiersRating = map.ModifiersRating?.ToDBModel(),
-                Cover = map.CoverImage,
-                Mapper = map.Mapper,
-                Stars = ReplayUtils.ToStars(map.AccRating ?? 0, map.PassRating ?? 0, map.TechRating ?? 0)
-            });
+    private static BigExportResponse Read(string path)
+    {
+        using var archive = ZipFile.OpenRead(path);
+        using var content = archive.Entries[0].Open();
+        return Serializer.Deserialize<BigExportResponse>(content);
+    }
 
-            dbContext.Leaderboards.BulkInsertOptimized(leaderboards, options => options.IncludeGraph = true);
-
-            var players = export.Players.Select(player => new Player
-            {
-                Id = player.Id,
-                Name = player.Name,
-                Country = player.Country,
-                Avatar = player.Avatar,
-            });
-
-            dbContext.Players.BulkInsertOptimized(players);
-
-            var scores = export.Scores.Select(score => new Score
-            {
-                Id = score.Id,
-                PlayerId = score.PlayerId,
-                Timepost = score.Timepost,
-                LeaderboardId = score.LeaderboardId,
-                Accuracy = score.Accuracy,
-                Modifiers = score.Modifiers,
-                FC = score.FC,
-                FCAcc = score.FCAcc
-            });
-
-            dbContext.Scores.BulkInsertOptimized(scores);
-        }
+    private static Leaderboard ToLeaderboard(ExportMap map)
+    {
+        var leaderboard = new Leaderboard
+        {
+            Id = map.Id,
+            Name = map.Name,
+            Hash = map.Hash,
+            SongId = map.SongId,
+            ModeName = map.ModeName,
+            DifficultyName = map.DifficultyName,
+            Cover = map.CoverImage,
+            Mapper = map.Mapper,
+            PassRating = map.PassRating ?? 0,
+            AccRating = map.AccRating ?? 0,
+            TechRating = map.TechRating ?? 0,
+            PredictedAcc = map.PredictedAcc ?? 0,
+            BombAvoidances = map.BombAvoidances ?? 0,
+            LinearPercent = map.LinearPercent ?? 0,
+            MultiPercentage = map.MultiPercentage ?? 0,
+            ParityErrors = map.ParityErrors ?? 0,
+            ModifiersRating = map.ModifiersRating?.ToDBModel(),
+        };
+        leaderboard.Stars = RatingMath.StarsOf(leaderboard);
+        return leaderboard;
     }
 }

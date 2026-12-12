@@ -1,5 +1,5 @@
 ﻿@using portaBLe.Services
-@inject IDynamicDbContextService DbService
+@inject DatabaseService DbService
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -54,7 +54,7 @@
                     </ul>
                     <div class="d-flex align-items-center">
                         @{
-                            var availableDatabases = await DbService.GetAvailableDatabasesAsync();
+                            var availableDatabases = DbService.GetAvailableDatabases();
                             var currentDb = DbService.ResolveDatabaseFileName(Context.Request.Query["db"].FirstOrDefault());
                         }
                         <label class="me-2 mb-0 text-nowrap" for="dbSelector" style="font-size: 0.9rem;">Database:</label>

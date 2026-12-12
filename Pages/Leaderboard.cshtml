@@ -1,6 +1,8 @@
-﻿@page "/leaderboard/{id}/{compareId?}"
+@page "/leaderboard/{id}/{compareId?}"
 @model LeaderboardModel
 @using System.Text.Json
+@using portaBLe.Balance.Reweighting
+@using portaBLe.Refresh.Leaderboards
 
 @{
     ViewData["Title"] = "Leaderboard Details";
@@ -21,8 +23,8 @@
     string? dbQuery = string.IsNullOrEmpty(Request.Query["db"]) ? null : Request.Query["db"].ToString();
     string worthLabel = Model.Modifier == "none" ? "Worth" : $"Worth ({Model.Modifier})";
     const string worthTitle = "How much the map pays its players compared with maps of the same stars: for the same players, how much more or less they get here than on their other maps at their level (+4% = 4% more), from each player's better efforts (75th percentile of their scores' residuals). With a speed modifier: that modifier's scores, against nomod maps of its stars.";
-    string emulatedTopTitle = FormattableString.Invariant($"What a top play would get if achieved, no modifier. Typical: the pp at the predicted acc plus how far above it the world's best typically land on maps of its stars (median of best acc - predicted acc over maps with {portaBLe.Refresh.LeaderboardsRefresh.EmulatedTopMinTopPlays}+ top 100 plays, per star). Best specialist: at the acc the best specialists of this kind of map reach (star band x pass and tech share; of its 3 best players, the highest median best acc - predicted acc over their 10 best plays there). At most 100%.");
-    string topShareTitle = FormattableString.Invariant($"Of the map's players with {portaBLe.Refresh.AccReweighter.TopPlayShareMinScores}+ ranked plays, those whose best play it is by {portaBLe.Refresh.AccReweighter.TopPlayMarginPp:0.#}pp or more over their second best (any modifier), and that share over the median of the maps within {portaBLe.Refresh.AccReweighter.TopPlayShareBandwidth:0.#} star. The acc reweighter cuts maps past x{portaBLe.Refresh.AccReweighter.TopPlayShareRatio:0.#}.");
+    string emulatedTopTitle = FormattableString.Invariant($"What a top play would get if achieved, no modifier. Typical: the pp at the predicted acc plus how far above it the world's best typically land on maps of its stars (median of best acc - predicted acc over maps with {TopPlayEstimator.MinTopPlays}+ top 100 plays, per star). Best specialist: at the acc the best specialists of this kind of map reach (star band x pass and tech share; of its 3 best players, the highest median best acc - predicted acc over their 10 best plays there). At most 100%.");
+    string topShareTitle = FormattableString.Invariant($"Of the map's players with {ReweightSettings.TopPlayShareMinScores}+ ranked plays, those whose best play it is by {ReweightSettings.TopPlayMarginPp:0.#}pp or more over their second best (any modifier), and that share over the median of the maps within {ReweightSettings.TopPlayShareBandwidth:0.#} star. The acc reweighter cuts maps past x{ReweightSettings.TopPlayShareRatio:0.#}.");
 
     // Rating triangle corners (tech, acc, pass) of the leaderboard
     var corner1 = new
@@ -282,7 +284,7 @@
 
 <div class="curve-section">
     <h4>Breakdown over time (@(Model.Modifier == "none" ? "no modifier" : Model.Modifier))</h4>
-    <div class="modifier-note">Speed, acc and tech over the map (@(RatingAPI.Controllers.RatingBreakdown.Window)-second average). Each line is in effective stars: at a moment's speed, tech or acc, the rating of that part on the maps that rank the same on it (over the whole database, without modifiers), scaled so the line averages to this map's rating of that part. The three lines share the rating triangle's scale, so the highest is the hardest skill at that moment. The bar splits the lines' averages, the map's style; the legend gives each part's rating and pp at the predicted acc.</div>
+    <div class="modifier-note">Speed, acc and tech over the map (@(RatingAPI.Ratings.RatingBreakdown.Window)-second average). Each line is in effective stars: at a moment's speed, tech or acc, the rating of that part on the maps that rank the same on it (over the whole database, without modifiers), scaled so the line averages to this map's rating of that part. The three lines share the rating triangle's scale, so the highest is the hardest skill at that moment. The bar splits the lines' averages, the map's style; the legend gives each part's rating and pp at the predicted acc.</div>
     <div id="breakdownShare" class="breakdown-share"></div>
     <div class="curve-chart-container">
         <div id="breakdownStatus" class="modifier-note breakdown-status">Loading...</div>
@@ -318,7 +320,7 @@
     }
     @if (!Model.HasOwnCurve)
     {
-        <div class="modifier-note">No curve stored for this leaderboard: the base curve is used (run CurvesRefresh.Regenerate).</div>
+        <div class="modifier-note">No curve stored for this leaderboard: the base curve is used (run the <code>recurve</code> command).</div>
     }
     <div class="curve-chart-container">
         <canvas id="curveChart"></canvas>
@@ -472,7 +474,7 @@
     static string WorthText(float? worth) => worth is float w ? w.ToString("+0.0%;-0.0%;0.0%", System.Globalization.CultureInfo.InvariantCulture) : "—";
     static string WorthClass(float? worth) => worth is float w ? (w > 0.005f ? "worth-up" : w < -0.005f ? "worth-down" : "") : "";
     static string TopShareText(float? share, float? relative) => share is float s && relative is float r ? FormattableString.Invariant($"{s * 100:0.0}% (x{r:0.0})") : "—";
-    static string TopShareClass(float? relative) => relative > portaBLe.Refresh.AccReweighter.TopPlayShareRatio ? "worth-up" : "";
+    static string TopShareClass(float? relative) => relative > ReweightSettings.TopPlayShareRatio ? "worth-up" : "";
 }
 
 <style>
@@ -792,7 +794,7 @@
             fitY(ppChart);
         }
 
-        // Speed / acc / tech over time (OnGetBreakdownAsync: RatingAPI's, stored by RatingsRefresh.Overwrite) and each one's share of the pp
+        // Speed / acc / tech over time (OnGetBreakdownAsync) and each one's share of the pp
         async function drawBreakdownChart() {
             const status = document.getElementById('breakdownStatus');
             let data = null;

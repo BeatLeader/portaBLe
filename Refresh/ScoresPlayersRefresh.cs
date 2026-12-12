@@ -1,179 +1,139 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using portaBLe.DB;
+using RatingAPI.Pp;
+using System.Diagnostics;
 
-namespace portaBLe.Refresh
+namespace portaBLe.Refresh;
+
+// The scores' pp, ranks and weights and the players' totals and ranks, from the ratings. Everything is computed in memory and
+// each score is written once.
+public static class ScoresPlayersRefresh
 {
-    // ScoresRefresh.Refresh + PlayersRefresh.Refresh in one pass, about 3x faster: every score is read once, pp,
-    // leaderboard ranks, weights and player totals are computed in memory, and each score is written once. Results
-    // match the two separate steps; ties are broken by score / player id instead of database order.
-    public class ScoresPlayersRefresh
+    private const int WriteChunk = 500_000;
+    // Each score of a player's profile counts this times the one above it
+    public const float WeightDecay = 0.965f;
+    // Scores past this one in a profile weigh 0
+    private const int MaxWeighted = 10000;
+
+    private struct ScoreRow
     {
-        private const int WRITE_CHUNK = 500_000;
-        private const int MAX_WEIGHTED = 10000;   // as PlayersRefresh: scores past the 10000th weigh 0
+        public int Id;
+        public int Leaderboard;
+        public int Player;
+        public float Accuracy;
+        public string Modifiers;
+        public ScorePp Pp;
+        public float Weight;
+        public int Rank;
+    }
 
-        private struct ScoreRow
+    public static async Task Run(AppContext dbContext)
+    {
+        var timer = Stopwatch.StartNew();
+        Console.WriteLine("Recalculating scores and players");
+        var leaderboards = await dbContext.Leaderboards.AsNoTracking().Include(lb => lb.ModifiersRating).ToListAsync();
+        var players = await dbContext.Players.AsNoTracking().Select(p => new Player { Id = p.Id, Country = p.Country }).ToListAsync();
+        var scores = await LoadScores(dbContext, leaderboards, players);
+
+        Parallel.For(0, scores.Length, i =>
         {
-            public int Id;
-            public int Lb;
-            public int Player;
-            public float Accuracy;
-            public string Modifiers;
-            public float Pp, BonusPp, PassPp, AccPp, TechPp, Weight;
-            public int Rank;
-        }
+            ref var score = ref scores[i];
+            var pp = RatingMath.PpOf(score.Accuracy, score.Modifiers, leaderboards[score.Leaderboard]);
+            score.Pp = float.IsNaN(pp.Pp) ? pp with { Pp = 0 } : pp;
+        });
+        RankScores(scores, leaderboards.Count);
+        var ranked = RankPlayers(scores, players);
 
-        private class LeaderboardRatings
+        Console.WriteLine($"Writing {scores.Length} scores and {ranked.Count} players");
+        foreach (var chunk in scores.Chunk(WriteChunk))
         {
-            public string Id;
-            public float AccRating, PassRating, TechRating, PredictedAcc;
-            public List<System.Numerics.Vector2>? Curve;
-            public ModifiersRating? ModifiersRating;
-        }
-
-        public static async Task Refresh(AppContext dbContext)
-        {
-            var timer = System.Diagnostics.Stopwatch.StartNew();
-            Console.WriteLine("Recalculating Scores and Players (single pass)");
-            dbContext.ChangeTracker.AutoDetectChangesEnabled = false;
-
-            var leaderboards = await dbContext.Leaderboards.AsNoTracking()
-                .Select(lb => new LeaderboardRatings { Id = lb.Id, AccRating = lb.AccRating, PassRating = lb.PassRating, TechRating = lb.TechRating, PredictedAcc = lb.PredictedAcc, Curve = lb.Curve, ModifiersRating = lb.ModifiersRating })
-                .ToListAsync();
-            var lbIndex = new Dictionary<string, int>(leaderboards.Count);
-            for (int i = 0; i < leaderboards.Count; i++) lbIndex[leaderboards[i].Id] = i;
-
-            var players = await dbContext.Players.AsNoTracking().Select(p => new { p.Id, p.Country }).ToListAsync();
-            var playerIndex = new Dictionary<string, int>(players.Count);
-            for (int i = 0; i < players.Count; i++) playerIndex[players[i].Id] = i;
-
-            var raw = await dbContext.Scores.AsNoTracking()
-                .Select(s => new { s.Id, s.LeaderboardId, s.PlayerId, s.Accuracy, s.Modifiers })
-                .ToListAsync();
-            var rows = new ScoreRow[raw.Count];
-            int kept = 0;
-            foreach (var s in raw)
+            await dbContext.BulkUpdateAsync(chunk.Select(s => new Score
             {
-                if (s.LeaderboardId == null || s.PlayerId == null) continue;
-                if (!lbIndex.TryGetValue(s.LeaderboardId, out int lb) || !playerIndex.TryGetValue(s.PlayerId, out int player)) continue;
-                rows[kept++] = new ScoreRow { Id = s.Id, Lb = lb, Player = player, Accuracy = s.Accuracy, Modifiers = s.Modifiers ?? "" };
-            }
-            raw = null;
-            Array.Resize(ref rows, kept);
-            Console.WriteLine($"Loaded {rows.Length} scores, {leaderboards.Count} leaderboards, {players.Count} players ({timer.Elapsed:mm\\:ss})");
+                Id = s.Id, Rank = s.Rank, Weight = s.Weight,
+                Pp = s.Pp.Pp, BonusPp = s.Pp.Bonus, PassPP = s.Pp.Pass, AccPP = s.Pp.Acc, TechPP = s.Pp.Tech,
+            }).ToList(), s => new { s.Rank, s.Weight, s.Pp, s.BonusPp, s.PassPP, s.AccPP, s.TechPP });
+        }
+        await dbContext.BulkUpdateAsync(ranked, p => new { p.Rank, p.CountryRank, p.Pp, p.TopPp, p.AccPp, p.PassPp, p.TechPp, p.RankedPlayCount });
+        Console.WriteLine($"Scores and players done in {timer.Elapsed:mm\\:ss}");
+    }
 
-            // pp of every score (as ScoresRefresh)
-            Parallel.For(0, rows.Length, new ParallelOptions { MaxDegreeOfParallelism = Program.CoreCount }, i =>
+    // Scores whose leaderboard or player isn't in the database are left out
+    private static async Task<ScoreRow[]> LoadScores(AppContext dbContext, List<Leaderboard> leaderboards, List<Player> players)
+    {
+        var leaderboardIndex = leaderboards.Select((lb, i) => (lb.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        var playerIndex = players.Select((p, i) => (p.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        var stored = await dbContext.Scores.AsNoTracking()
+            .Select(s => new { s.Id, s.LeaderboardId, s.PlayerId, s.Accuracy, s.Modifiers }).ToListAsync();
+        var scores = new List<ScoreRow>(stored.Count);
+        foreach (var s in stored)
+        {
+            if (s.LeaderboardId == null || s.PlayerId == null) continue;
+            if (!leaderboardIndex.TryGetValue(s.LeaderboardId, out int lb) || !playerIndex.TryGetValue(s.PlayerId, out int player)) continue;
+            scores.Add(new ScoreRow { Id = s.Id, Leaderboard = lb, Player = player, Accuracy = s.Accuracy, Modifiers = s.Modifiers ?? "" });
+        }
+        return scores.ToArray();
+    }
+
+    // A leaderboard's order: pp rounded to 0.01, then accuracy rounded to 0.01%
+    private static void RankScores(ScoreRow[] scores, int leaderboardCount)
+    {
+        Parallel.ForEach(GroupIndices(scores, s => s.Leaderboard, leaderboardCount), leaderboard =>
+        {
+            leaderboard.Sort((a, b) =>
             {
-                ref var r = ref rows[i];
-                var lb = leaderboards[r.Lb];
-                (float pp, float bonus, float pass, float acc, float tech) = ReplayUtils.PpFromScore(
-                    r.Accuracy, r.Modifiers, lb.ModifiersRating, lb.AccRating, lb.PassRating, lb.TechRating, lb.Curve, lb.PredictedAcc);
-                r.Pp = float.IsNaN(pp) ? 0 : pp;
-                r.BonusPp = bonus;
-                r.PassPp = pass;
-                r.AccPp = acc;
-                r.TechPp = tech;
+                int order = Math.Round(scores[b].Pp.Pp, 2).CompareTo(Math.Round(scores[a].Pp.Pp, 2));
+                if (order == 0) order = Math.Round(scores[b].Accuracy, 4).CompareTo(Math.Round(scores[a].Accuracy, 4));
+                return order != 0 ? order : scores[a].Id.CompareTo(scores[b].Id);
             });
+            for (int i = 0; i < leaderboard.Count; i++) scores[leaderboard[i]].Rank = i + 1;
+        });
+    }
 
-            // Leaderboard ranks: rounded pp, then rounded accuracy (as ScoresRefresh)
-            var byLb = GroupIndices(rows.Length, i => rows[i].Lb, leaderboards.Count);
-            Parallel.ForEach(byLb, new ParallelOptions { MaxDegreeOfParallelism = Program.CoreCount }, list =>
-            {
-                list.Sort((a, b) =>
-                {
-                    int c = Math.Round(rows[b].Pp, 2).CompareTo(Math.Round(rows[a].Pp, 2));
-                    if (c != 0) return c;
-                    c = Math.Round(rows[b].Accuracy, 4).CompareTo(Math.Round(rows[a].Accuracy, 4));
-                    return c != 0 ? c : rows[a].Id.CompareTo(rows[b].Id);
-                });
-                for (int k = 0; k < list.Count; k++) rows[list[k]].Rank = k + 1;
-            });
-
-            // Weights and player totals (as PlayersRefresh)
-            var weights = new float[MAX_WEIGHTED];
-            for (int i = 0; i < MAX_WEIGHTED; i++) weights[i] = MathF.Pow(0.965f, i);
-            var byPlayer = GroupIndices(rows.Length, i => rows[i].Player, players.Count);
-            var updates = new Player?[players.Count];
-            Parallel.For(0, players.Count, new ParallelOptions { MaxDegreeOfParallelism = Program.CoreCount }, p =>
-            {
-                var list = byPlayer[p];
-                if (list.Count == 0) return;
-                list.Sort((a, b) =>
-                {
-                    int c = rows[b].Pp.CompareTo(rows[a].Pp);
-                    return c != 0 ? c : rows[a].Id.CompareTo(rows[b].Id);
-                });
-                float total = 0, acc = 0, tech = 0, pass = 0;
-                for (int k = 0; k < list.Count; k++)
-                {
-                    ref var r = ref rows[list[k]];
-                    float w = k < MAX_WEIGHTED ? weights[k] : 0f;
-                    r.Weight = w;
-                    total += r.Pp * w;
-                    acc += r.AccPp * w;
-                    tech += r.TechPp * w;
-                    pass += r.PassPp * w;
-                }
-                updates[p] = new Player
-                {
-                    Id = players[p].Id,
-                    Country = players[p].Country,
-                    Pp = total,
-                    AccPp = acc,
-                    TechPp = tech,
-                    PassPp = pass,
-                    TopPp = rows[list[0]].Pp,
-                    RankedPlayCount = list.Count,
-                };
-            });
-
-            // Global and country ranks
-            var playerList = updates.Where(p => p != null).Select(p => p!)
-                .OrderByDescending(p => p.Pp).ThenBy(p => p.Id, StringComparer.Ordinal).ToList();
-            var countries = new Dictionary<string, int>();
-            for (int i = 0; i < playerList.Count; i++)
-            {
-                var player = playerList[i];
-                player.Rank = i + 1;
-                if (!string.IsNullOrEmpty(player.Country))
-                {
-                    countries.TryGetValue(player.Country, out int countryRank);
-                    player.CountryRank = ++countryRank;
-                    countries[player.Country] = countryRank;
-                }
-            }
-            Console.WriteLine($"Computed pp, ranks and weights ({timer.Elapsed:mm\\:ss}), writing {rows.Length} scores and {playerList.Count} players...");
-
-            // One write per score, in chunks to keep memory down
-            for (int start = 0; start < rows.Length; start += WRITE_CHUNK)
-            {
-                int end = Math.Min(start + WRITE_CHUNK, rows.Length);
-                var chunk = new List<Score>(end - start);
-                for (int i = start; i < end; i++)
-                {
-                    ref var r = ref rows[i];
-                    chunk.Add(new Score { Id = r.Id, Pp = r.Pp, BonusPp = r.BonusPp, PassPP = r.PassPp, AccPP = r.AccPp, TechPP = r.TechPp, Rank = r.Rank, Weight = r.Weight });
-                }
-                await dbContext.BulkUpdateAsync(chunk,
-                    options => options.ColumnInputExpression = c => new { c.Rank, c.Pp, c.BonusPp, c.PassPP, c.AccPP, c.TechPP, c.Weight });
-                Console.WriteLine($"  {end}/{rows.Length} scores written ({timer.Elapsed:mm\\:ss})");
-            }
-            await dbContext.BulkUpdateAsync(playerList,
-                options => options.ColumnInputExpression = c => new { c.Rank, c.Pp, c.TopPp, c.RankedPlayCount, c.CountryRank, c.AccPp, c.PassPp, c.TechPp });
-
-            dbContext.ChangeTracker.AutoDetectChangesEnabled = true;
-            Console.WriteLine($"Complete! Scores and players in {timer.Elapsed:mm\\:ss} (total {Program.Stopwatch.ElapsedMilliseconds / 1000} seconds)");
-        }
-
-        // Score indices grouped by a key in [0, count), each group in score order
-        private static List<int>[] GroupIndices(int n, Func<int, int> key, int count)
+    // Sets the scores' weights and returns the players that have scores, ranked
+    private static List<Player> RankPlayers(ScoreRow[] scores, List<Player> players)
+    {
+        var profiles = GroupIndices(scores, s => s.Player, players.Count);
+        Parallel.For(0, players.Count, p =>
         {
-            var sizes = new int[count];
-            for (int i = 0; i < n; i++) sizes[key(i)]++;
-            var groups = new List<int>[count];
-            for (int g = 0; g < count; g++) groups[g] = new List<int>(sizes[g]);
-            for (int i = 0; i < n; i++) groups[key(i)].Add(i);
-            return groups;
+            var profile = profiles[p];
+            if (profile.Count == 0) return;
+            profile.Sort((a, b) =>
+            {
+                int order = scores[b].Pp.Pp.CompareTo(scores[a].Pp.Pp);
+                return order != 0 ? order : scores[a].Id.CompareTo(scores[b].Id);
+            });
+            var player = players[p];
+            for (int i = 0; i < profile.Count; i++)
+            {
+                ref var score = ref scores[profile[i]];
+                float weight = i < MaxWeighted ? MathF.Pow(WeightDecay, i) : 0f;
+                score.Weight = weight;
+                player.Pp += score.Pp.Pp * weight;
+                player.AccPp += score.Pp.Acc * weight;
+                player.TechPp += score.Pp.Tech * weight;
+                player.PassPp += score.Pp.Pass * weight;
+            }
+            player.TopPp = scores[profile[0]].Pp.Pp;
+            player.RankedPlayCount = profile.Count;
+        });
+
+        var ranked = players.Where(p => p.RankedPlayCount > 0).OrderByDescending(p => p.Pp).ThenBy(p => p.Id, StringComparer.Ordinal).ToList();
+        var countries = new Dictionary<string, int>();
+        for (int i = 0; i < ranked.Count; i++)
+        {
+            ranked[i].Rank = i + 1;
+            if (string.IsNullOrEmpty(ranked[i].Country)) continue;
+            ranked[i].CountryRank = countries[ranked[i].Country] = countries.GetValueOrDefault(ranked[i].Country) + 1;
         }
+        return ranked;
+    }
+
+    // The scores' indices by a key from 0 to count - 1, in score order
+    private static List<int>[] GroupIndices(ScoreRow[] scores, Func<ScoreRow, int> key, int count)
+    {
+        var groups = new List<int>[count];
+        for (int g = 0; g < count; g++) groups[g] = new List<int>();
+        for (int i = 0; i < scores.Length; i++) groups[key(scores[i])].Add(i);
+        return groups;
     }
 }
