@@ -14,6 +14,8 @@ validate constants. The one exception is the acc reweighter (below), the only to
   NJS, 10 and 24. NJS above 24 still buffs pass and tech (`NjsBuff`).
 - Accuracy on the 1,219 test maps: 809 wrong swing pairs (782 with the NJS), directions 5.6 degrees off (5.1). Against the
   replays of all maps: wrongly merged swings 3,459 -> 2,733, split ones 1,231 -> 1,103.
+- Two dots, or a dot and an arrow, a knight's move apart are slanted windows (they were windows): 1,286 hits on 258 ranked
+  maps, windows 10,511 -> 9,225, slanted 9,497 -> 10,783. Two different arrows stay windows. Only the statistics change.
 - The cleaned parser is in too, with the `Refactor` fixes (wall durations).
 - `db-20261212232418-3871.db` / `db-20261212232510-4471.db` (AR) against prod (4608 / 3944): pass median +0.1%, tech median the same (5-95%: -6% to
   +5%), stars within 0.5% on 98% of the maps, median player 596.4 -> 596.7 and 593.3 -> 593.5 (AR). 3-5 star maps' tech
