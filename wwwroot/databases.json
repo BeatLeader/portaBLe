@@ -2,26 +2,6 @@
   "MainDB": -1,
   "Databases": [
     {
-      "Name": "Prod",
-      "FileName": "db-20261104211238-4608.db",
-      "Description": "Current production"
-    },
-    {
-      "Name": "Prod Autoreweighted",
-      "FileName": "db-20261104211323-3944.db",
-      "Description": "Current production (autoreweighted)"
-    },
-    {
-      "Name": "Dev No NJS",
-      "FileName": "db-20261212232418-3871.db",
-      "Description": "Prod formula, parity model without NJS, notes grouped by time"
-    },
-    {
-      "Name": "Dev No NJS Autoreweighted",
-      "FileName": "db-20261212232510-4471.db",
-      "Description": "Prod formula, parity model without NJS, notes grouped by time (autoreweighted)"
-    },
-    {
       "Name": "New tags",
       "FileName": "db-20261216182229-3287.db",
       "Description": "Retrained tagging model, with the manual tags"
