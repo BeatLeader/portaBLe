@@ -78,23 +78,30 @@ public static class MapTags
         ("none", "Not tagged by hand"),
     };
 
-    // The maps tagged by hand as that type, or one of ManualFilters (anything else: all of them)
-    public static IQueryable<Leaderboard> FilterManual(IQueryable<Leaderboard> query, string? key) => key switch
+    // The maps tagged by hand as that type, or one of ManualFilters (anything else: all of them). voted: the tags given by the
+    // site's votes (TagVotes.Winners), which replace the database's.
+    public static IQueryable<Leaderboard> FilterManual(IQueryable<Leaderboard> query, string? key, IReadOnlyDictionary<string, string> voted)
     {
-        "any" => query.Where(l => l.ManualMapType != null),
-        "same" => query.Where(l => l.ManualMapType != null && l.ManualMapType == l.MapType),
-        "different" => query.Where(l => l.ManualMapType != null && l.ManualMapType != l.MapType),
-        "none" => query.Where(l => l.ManualMapType == null),
-        _ when key != null && IsMapType(key) => query.Where(l => l.ManualMapType == key),
-        _ => query,
-    };
+        var ids = voted.Keys.ToArray();
+        var idsAndTypes = voted.Select(v => v.Key + ":" + v.Value).ToArray();
+        var idsOfKey = voted.Where(v => v.Value == key).Select(v => v.Key).ToArray();
+        return key switch
+        {
+            "any" => query.Where(l => l.ManualMapType != null || ids.Contains(l.Id)),
+            "same" => query.Where(l => ids.Contains(l.Id) ? idsAndTypes.Contains(l.Id + ":" + l.MapType) : l.ManualMapType != null && l.ManualMapType == l.MapType),
+            "different" => query.Where(l => ids.Contains(l.Id) ? !idsAndTypes.Contains(l.Id + ":" + l.MapType) : l.ManualMapType != null && l.ManualMapType != l.MapType),
+            "none" => query.Where(l => l.ManualMapType == null && !ids.Contains(l.Id)),
+            _ when key != null && IsMapType(key) => query.Where(l => ids.Contains(l.Id) ? idsOfKey.Contains(l.Id) : l.ManualMapType == key),
+            _ => query,
+        };
+    }
 
     // The type the map was tagged by hand, checked against the model's. Nothing when it wasn't.
     private static string ManualBadge(Leaderboard lb)
     {
         if (All.FirstOrDefault(t => t.Key == lb.ManualMapType) is not Tag manual) return "";
         bool same = lb.ManualMapType == lb.MapType;
-        string title = same ? "Tagged by hand on BeatLeader, the same as the tagging model" : $"Tagged {manual.Label} by hand on BeatLeader, the tagging model says {lb.MapType ?? "nothing"}";
+        string title = same ? "Tagged by hand (on BeatLeader or by the Tags page's votes), the same as the tagging model" : $"Tagged {manual.Label} by hand (on BeatLeader or by the Tags page's votes), the tagging model says {lb.MapType ?? "nothing"}";
         return $" <span class=\"map-tag map-tag-manual {manual.Css}\" title=\"{title}\">{(same ? "\u2713" : "\u2717")} Manual: {manual.Label}</span>";
     }
 }

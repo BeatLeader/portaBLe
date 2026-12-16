@@ -10,6 +10,7 @@ Properties/PublishProfiles/*
 /.local-pages
 
 # Databases and big local data
+/App_Data/
 *.db
 wwwroot/Database.*
 /wwwroot/current_db_name.txt

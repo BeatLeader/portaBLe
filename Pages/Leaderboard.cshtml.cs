@@ -73,8 +73,11 @@ public class LeaderboardModel : BasePageModel
     // The score modifier of the shown speed modifier (SFS scores have SF), null without one: then every score is shown
     public string? ScoreModifier => Modifier switch { "SS" => "SS", "FS" => "FS", "SFS" => "SF", _ => null };
 
-    public LeaderboardModel(DatabaseService dbService) : base(dbService)
+    private readonly TagVotes _votes;
+
+    public LeaderboardModel(DatabaseService dbService, TagVotes votes) : base(dbService)
     {
+        _votes = votes;
     }
 
     public async Task<IActionResult> OnGetAsync(string id, string compareId = null, int currentPage = 1, int compareCurrentPage = 1, string db = null, string modifier = "none")
@@ -85,6 +88,7 @@ public class LeaderboardModel : BasePageModel
 
         // Not tracked: the shown modifier's ratings are copied onto it for display only
         Leaderboard = await context.Leaderboards.AsNoTracking().Include(l => l.ModifiersRating).FirstOrDefaultAsync(l => l.Id == id);
+        _votes.ApplyTo(Leaderboard);
 
         if (Leaderboard == null)
         {
@@ -146,6 +150,7 @@ public class LeaderboardModel : BasePageModel
         if (!string.IsNullOrEmpty(compareId))
         {
             CompareLeaderboard = await context.Leaderboards.AsNoTracking().Include(l => l.ModifiersRating).FirstOrDefaultAsync(l => l.Id == compareId);
+            _votes.ApplyTo(CompareLeaderboard);
             if (CompareLeaderboard != null)
             {
                 ShowModifier(CompareLeaderboard, Modifier);

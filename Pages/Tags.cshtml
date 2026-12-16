@@ -1,0 +1,185 @@
+@page
+@model TagsModel
+@{
+    ViewData["Title"] = "Tags";
+}
+@Html.AntiForgeryToken()
+
+<div class="tags-header">
+    <h2>Tags</h2>
+    <span class="text-muted small">@Model.TotalRecords maps</span>
+    <a class="small ms-auto" href="@Url.Page("/Tags", "Export", new { db = Model.SelectedDatabase })">Download the votes (CSV)</a>
+</div>
+<p class="text-muted small">
+    <b>Expected</b> is the tagging model's guess from the map's acc, tech and pass ratings. <b>Manual</b> is the tag set by hand on
+    BeatLeader (Extreme: from its vote). Click the tag you think is right to vote, another one to change it, or the same one to take it back.
+    The most voted tag becomes the map's manual tag from @portaBLe.Services.TagVotes.VotesToTag votes (marked "voted"; not when tied).
+</p>
+
+<form method="get" class="tags-filters">
+    @if (!string.IsNullOrEmpty(Model.SelectedDatabase))
+    {
+        <input type="hidden" name="db" value="@Model.SelectedDatabase" />
+    }
+    <input type="search" name="Search" class="form-control form-control-sm tags-search" value="@Model.Search" placeholder="Song or mapper..." aria-label="Song or mapper" />
+    <select name="Filter" class="form-select form-select-sm" aria-label="Filter" onchange="this.form.submit()">
+        <option value="">All maps</option>
+        @foreach (var f in TagsModel.Filters)
+        {
+            <option value="@f.Key" selected="@(Model.Filter == f.Key)">@f.Label</option>
+        }
+    </select>
+    <select name="Expected" class="form-select form-select-sm" aria-label="Expected tag" onchange="this.form.submit()">
+        <option value="">Any expected tag</option>
+        @foreach (var t in TagsModel.Types)
+        {
+            <option value="@t.Key" selected="@(Model.Expected == t.Key)">Expected: @t.Label</option>
+        }
+    </select>
+    <select name="Manual" class="form-select form-select-sm" aria-label="Manual tag" onchange="this.form.submit()">
+        <option value="">Any manual tag</option>
+        @foreach (var t in TagsModel.Types)
+        {
+            <option value="@t.Key" selected="@(Model.Manual == t.Key)">Manual: @t.Label</option>
+        }
+    </select>
+    <select name="Sort" class="form-select form-select-sm" aria-label="Sort" onchange="this.form.submit()">
+        @foreach (var s in TagsModel.Sorts)
+        {
+            <option value="@s.Key" selected="@(Model.Sort == s.Key)">@s.Label</option>
+        }
+    </select>
+    @if (Model.HasFilters)
+    {
+        <a class="btn btn-sm btn-outline-secondary" href="@Url.Page("/Tags", new { db = Model.SelectedDatabase, sort = Model.Sort })">Clear</a>
+    }
+</form>
+
+<div id="voteError" class="alert alert-danger py-2" role="alert" hidden></div>
+
+<div class="table-responsive">
+<table class="table table-sm table-hover align-middle">
+    <thead>
+        <tr>
+            <th></th>
+            <th>Map</th>
+            <th>Difficulty</th>
+            <th class="text-end">Stars</th>
+            <th class="text-end text-nowrap">Acc / Tech / Pass</th>
+            <th>Expected</th>
+            <th>Manual</th>
+            <th title="How many voted for each tag; yours is outlined">Votes</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var row in Model.Rows)
+        {
+            var map = row.Map;
+            <tr>
+                <td><img class="tags-cover" src="@map.Cover" alt="" loading="lazy" /></td>
+                <td>
+                    <a href="@Url.Page("/Leaderboard", new { id = map.Id, db = Model.SelectedDatabase })">@map.Name</a>
+                    <div class="text-muted small">@map.Mapper</div>
+                </td>
+                <td class="text-nowrap">@(map.DifficultyName == "ExpertPlus" ? "Expert+" : map.DifficultyName)@(map.ModeName != "Standard" ? $" ({map.ModeName})" : "")</td>
+                <td class="text-end text-nowrap">@map.Stars.ToString("0.00") ★</td>
+                <td class="text-end text-nowrap">@map.AccRating.ToString("0.0") / @map.TechRating.ToString("0.0") / @map.PassRating.ToString("0.0")</td>
+                <td>@Badge(map.MapType)</td>
+                <td class="tags-manual text-nowrap">@Badge(row.Manual)@(row.Voted != null ? " voted" : "")</td>
+                <td>
+                    <div class="tags-votes" role="group" aria-label="Vote for the tag of @map.Name" data-id="@map.Id">
+                        @foreach (var t in TagsModel.Types)
+                        {
+                            int votes = row.Votes.GetValueOrDefault(t.Key);
+                            <button type="button" class="map-tag @t.Css tags-vote" data-tag="@t.Key" aria-pressed="@(row.Mine == t.Key ? "true" : "false")">@t.Label <span class="tags-count">@votes</span></button>
+                        }
+                    </div>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>
+</div>
+
+@if (Model.Rows.Count == 0)
+{
+    <p class="text-muted">No maps match these filters.</p>
+}
+
+@if (Model.TotalPages > 1)
+{
+    <nav aria-label="Pages">
+        <ul class="pagination pagination-sm justify-content-center flex-wrap">
+            @foreach (int number in Enumerable.Range(1, Model.TotalPages).Where(p => p == 1 || p == Model.TotalPages || Math.Abs(p - Model.CurrentPage) <= 3))
+            {
+                <li class="page-item @(number == Model.CurrentPage ? "active" : "")"><a class="page-link" href="@PageUrl(number)">@number</a></li>
+            }
+        </ul>
+    </nav>
+}
+
+@functions {
+    private string PageUrl(int page) => Url.Page("/Tags", new { currentPage = page, search = Model.Search, filter = Model.Filter, expected = Model.Expected, manual = Model.Manual, sort = Model.Sort, db = Model.SelectedDatabase })!;
+
+    private static Microsoft.AspNetCore.Html.IHtmlContent Badge(string? type) => new Microsoft.AspNetCore.Html.HtmlString(
+        TagsModel.Types.FirstOrDefault(t => t.Key == type) is { } tag ? $"<span class=\"map-tag {tag.Css}\">{tag.Label}</span>" : "<span class=\"text-muted\">—</span>");
+}
+
+<style>
+    .tags-header { display: flex; align-items: baseline; gap: 0.75rem; }
+    .tags-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+    .tags-filters .form-select { width: auto; }
+    .tags-filters .tags-search { width: 14rem; }
+    .tags-cover { width: 40px; height: 40px; object-fit: cover; border-radius: 4px; }
+    .tags-manual { font-size: 0.7rem; color: #6c757d; }
+    .tags-votes { display: flex; gap: 0.25rem; }
+    .tags-vote { padding: 0.2rem 0.4rem; white-space: nowrap; opacity: 0.8; }
+    .tags-vote:hover, .tags-vote:focus-visible { opacity: 1; }
+    .tags-vote[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 2px #0d6efd; }
+    .tags-vote:disabled { cursor: wait; }
+</style>
+
+@section Scripts {
+    <script>
+        (() => {
+            const url = @Json.Serialize(Url.Page("/Tags", "Vote", new { db = Model.SelectedDatabase }));
+            const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+            const error = document.getElementById('voteError');
+
+            document.querySelectorAll('.tags-votes').forEach(group => {
+                const buttons = [...group.querySelectorAll('.tags-vote')];
+                group.addEventListener('click', async event => {
+                    const button = event.target.closest('.tags-vote');
+                    if (!button) return;
+                    const takeBack = button.getAttribute('aria-pressed') === 'true';
+                    buttons.forEach(b => b.disabled = true);
+                    error.hidden = true;
+                    try {
+                        const response = await fetch(url, {
+                            method: 'POST',
+                            headers: { RequestVerificationToken: token },
+                            body: new URLSearchParams({ id: group.dataset.id, tag: takeBack ? '' : button.dataset.tag }),
+                        });
+                        if (!response.ok) throw new Error(response.status);
+                        const { votes, mine, manual, voted } = await response.json();
+                        buttons.forEach(b => {
+                            b.querySelector('.tags-count').textContent = votes[b.dataset.tag] ?? 0;
+                            b.setAttribute('aria-pressed', b.dataset.tag === mine);
+                        });
+                        const source = buttons.find(b => b.dataset.tag === manual);
+                        const badge = document.createElement('span');
+                        badge.className = source ? `map-tag map-tag-${manual}` : 'text-muted';
+                        badge.textContent = source ? source.firstChild.textContent.trim() : '—';
+                        group.closest('tr').querySelector('.tags-manual').replaceChildren(badge, voted ? ' voted' : '');
+                    } catch {
+                        error.textContent = "Your vote wasn't saved. Reload the page and try again.";
+                        error.hidden = false;
+                    } finally {
+                        buttons.forEach(b => b.disabled = false);
+                        button.focus();
+                    }
+                });
+            });
+        })();
+    </script>
+}

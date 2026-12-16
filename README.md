@@ -74,6 +74,15 @@ dotnet run -c Release -- accreweight wwwroot/test.db rescore
 
 To see the result on the website, add the file to `wwwroot/databases.json`.
 
+## Tag votes
+
+The Tags page shows every map's expected type (the tagging model's) and manual one, and lets visitors vote for the right one. A vote is
+anonymous, one per map and browser (a cookie). They are saved in `App_Data/tag-votes.db`, apart from the maps' databases. On a server,
+set `TagVotes__Path` to a file that deploying again doesn't delete. The page has a link to download them.
+
+From 2 votes, the most voted tag is shown as the map's manual tag on every page, instead of BeatLeader's (not when tied).
+[Training the tagging model](RatingAPI/README.md) on them is one argument.
+
 ## Commands
 
 ### Ratings

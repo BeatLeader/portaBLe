@@ -4,7 +4,7 @@ using portaBLe.DB;
 
 namespace portaBLe.Refresh.Leaderboards;
 
-// The map types tagged by hand on BeatLeader, from the label cache of RatingAPI/Training/train_tagging_model.py
+// The map types tagged by hand, on BeatLeader or by the votes of the Tags page, from the label cache of RatingAPI/Training/train_tagging_model.py
 public static class ManualTagsImport
 {
     private static readonly string LabelsFile = Path.Combine("RatingAPI", "Training", "labeled_maps.csv");
@@ -31,12 +31,18 @@ public static class ManualTagsImport
         using var parser = new TextFieldParser(path) { HasFieldsEnclosedInQuotes = true, TrimWhiteSpace = false };
         parser.SetDelimiters(",");
         var header = parser.ReadFields()!;
-        int id = Array.IndexOf(header, "Id"), type = Array.IndexOf(header, "Type"), manual = Array.IndexOf(header, "Manual");
+        int id = Array.IndexOf(header, "Id"), type = Array.IndexOf(header, "Type"), manual = Array.IndexOf(header, "Manual"), voted = Array.IndexOf(header, "VotedTag");
 
         var tags = new Dictionary<string, string>();
         while (!parser.EndOfData)
         {
             var row = parser.ReadFields()!;
+            // The Tags page's votes replace BeatLeader's tag
+            if (voted >= 0 && row[voted] != "")
+            {
+                tags[row[id]] = row[voted];
+                continue;
+            }
             int bits = int.Parse(row[type]);
             if (row[manual] == "1" && Categories.FirstOrDefault(c => (bits & c.Bit) != 0).Type is string category) tags[row[id]] = category;
         }

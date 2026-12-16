@@ -11,6 +11,7 @@ TopScoresCache.DeleteUnlisted(builder.Environment.WebRootPath, databases.GetAvai
 await databases.UpdateSchemasAsync();
 
 builder.Services.AddSingleton(databases);
+builder.Services.AddSingleton<TagVotes>();
 builder.Services.AddRazorPages();
 #if LOCAL_PAGES
 portaBLe.Areas.Local.LocalPages.Add(builder);

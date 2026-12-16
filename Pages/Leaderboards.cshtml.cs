@@ -74,9 +74,9 @@ public class LeaderboardsModel : BasePageModel
     // The Leaderboard page's name of the modifier (SF is SFS there)
     public string? LeaderboardPageModifier => Modifier == "SF" ? "SFS" : Modifier;
 
-    public LeaderboardsModel(DatabaseService dbService) : base(dbService)
-    {
-    }
+    private readonly TagVotes _votes;
+
+    public LeaderboardsModel(DatabaseService dbService, TagVotes votes) : base(dbService) => _votes = votes;
 
     public async Task OnGetAsync(int currentPage = 1, string db = null)
     {
@@ -109,8 +109,9 @@ public class LeaderboardsModel : BasePageModel
         if (!MapTags.All.Any(t => t.Key == Tag)) Tag = null;
         leaderboardQuery = MapTags.Filter(leaderboardQuery, Tag);
 
+        var voted = _votes.Winners();
         if (Manual != null && !MapTags.IsMapType(Manual) && !MapTags.ManualFilters.Any(f => f.Key == Manual)) Manual = null;
-        leaderboardQuery = MapTags.FilterManual(leaderboardQuery, Manual);
+        leaderboardQuery = MapTags.FilterManual(leaderboardQuery, Manual, voted);
 
         if (RangeMin is float min)
         {
@@ -173,6 +174,7 @@ public class LeaderboardsModel : BasePageModel
         CurrentPage = System.Math.Clamp(currentPage, 1, System.Math.Max(TotalPages, 1));
 
         Leaderboards = await leaderboardQuery.Skip((CurrentPage - 1) * pageSize).Take(pageSize).ToListAsync();
+        foreach (var lb in Leaderboards) lb.ManualMapType = voted.GetValueOrDefault(lb.Id) ?? lb.ManualMapType;
     }
 
     // The leaderboards with the modifier's stars, ratings and worth in their own fields (display only, not tracked),
