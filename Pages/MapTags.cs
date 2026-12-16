@@ -66,6 +66,35 @@ public static class MapTags
     {
         var html = string.Join(" ", Of(lb).Select(t =>
             $"<span class=\"map-tag {t.Css}\" title=\"{System.Net.WebUtility.HtmlEncode(t.Tooltip)}\">{t.Label}</span>"));
-        return new Microsoft.AspNetCore.Html.HtmlString(html);
+        return new Microsoft.AspNetCore.Html.HtmlString(html + ManualBadge(lb));
+    }
+
+    // The manual tag filters of the Leaderboards page, besides the map types
+    public static readonly (string Key, string Label)[] ManualFilters =
+    {
+        ("any", "Tagged by hand"),
+        ("same", "By hand = model"),
+        ("different", "By hand \u2260 model"),
+        ("none", "Not tagged by hand"),
+    };
+
+    // The maps tagged by hand as that type, or one of ManualFilters (anything else: all of them)
+    public static IQueryable<Leaderboard> FilterManual(IQueryable<Leaderboard> query, string? key) => key switch
+    {
+        "any" => query.Where(l => l.ManualMapType != null),
+        "same" => query.Where(l => l.ManualMapType != null && l.ManualMapType == l.MapType),
+        "different" => query.Where(l => l.ManualMapType != null && l.ManualMapType != l.MapType),
+        "none" => query.Where(l => l.ManualMapType == null),
+        _ when key != null && IsMapType(key) => query.Where(l => l.ManualMapType == key),
+        _ => query,
+    };
+
+    // The type the map was tagged by hand, checked against the model's. Nothing when it wasn't.
+    private static string ManualBadge(Leaderboard lb)
+    {
+        if (All.FirstOrDefault(t => t.Key == lb.ManualMapType) is not Tag manual) return "";
+        bool same = lb.ManualMapType == lb.MapType;
+        string title = same ? "Tagged by hand on BeatLeader, the same as the tagging model" : $"Tagged {manual.Label} by hand on BeatLeader, the tagging model says {lb.MapType ?? "nothing"}";
+        return $" <span class=\"map-tag map-tag-manual {manual.Css}\" title=\"{title}\">{(same ? "\u2713" : "\u2717")} Manual: {manual.Label}</span>";
     }
 }

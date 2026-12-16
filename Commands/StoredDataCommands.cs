@@ -10,6 +10,7 @@ public static class StoredDataCommands
     public static readonly Command[] All =
     {
         new("mapstats", new[] { Argument.Database }, "The Analyzer's map statistics and the tags", On(RatingsRefresh.StoreMapStatistics)) { ChangesDatabase = true },
+        new("manualtags", new[] { Argument.Database }, "The map types tagged by hand on BeatLeader, from RatingAPI/Training/labeled_maps.csv", On(ManualTagsImport.Run)) { ChangesDatabase = true },
         new("njs", new[] { Argument.Database }, "The note jump speeds, from Info.dat", On(RatingsRefresh.StoreNjs)) { ChangesDatabase = true },
         new("notecounts", new[] { Argument.Database }, "The note counts and the time between the first and last note", On(CurvesRefresh.StoreNoteCounts)) { ChangesDatabase = true },
         new("leaderboards", new[] { Argument.Database }, "Everything on the leaderboards that comes from their scores", On(LeaderboardsRefresh.Run)) { ChangesDatabase = true },

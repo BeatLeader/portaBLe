@@ -75,6 +75,8 @@ public class Leaderboard
     public bool IsInline { get; set; }
     // "acc", "tech", "midspeed", "speed" or "extreme", from the tagging model on the ratings. Null = not set.
     public string? MapType { get; set; }
+    // The same as tagged by hand on BeatLeader (ManualTagsImport), to check MapType against. Null = not tagged by hand.
+    public string? ManualMapType { get; set; }
 
     // ---- Scores (LeaderboardsRefresh) ---------------------------------------------------------------------------------------
 

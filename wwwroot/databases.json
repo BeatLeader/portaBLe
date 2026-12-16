@@ -30,6 +30,11 @@
       "Name": "Dev No NJS Autoreweighted",
       "FileName": "db-20261212232510-4471.db",
       "Description": "Prod formula, parity model without NJS, notes grouped by time (autoreweighted)"
+    },
+    {
+      "Name": "New tags",
+      "FileName": "Database.db",
+      "Description": "Retrained tagging model, with the manual tags (local)"
     }
   ]
 }

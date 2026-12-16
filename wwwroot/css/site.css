@@ -97,4 +97,5 @@ body {
 .map-tag-hightech { background: #6a35c2; color: #fff; border-color: #4f2394; }
 .map-tag-extreme { background: #212529; color: #ffd43b; border-color: #000; }
 .map-tag-trait { background: #f1f3f5; color: #495057; border-color: #dee2e6; }
+.map-tag-manual { border-style: dashed; border-color: currentColor; }
 .map-tags { margin-top: 0.25rem; display: flex; flex-wrap: wrap; gap: 0.25rem; }

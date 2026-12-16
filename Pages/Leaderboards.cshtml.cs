@@ -45,6 +45,10 @@ public class LeaderboardsModel : BasePageModel
     [BindProperty(SupportsGet = true)]
     public string? Tag { get; set; }
 
+    // Manual tag filter: a map type or a MapTags.ManualFilters key, or null for all maps
+    [BindProperty(SupportsGet = true)]
+    public string? Manual { get; set; }
+
     // Speed modifier whose stars, ratings and worth are shown, filtered and sorted on: "SS", "FS", "SF", or null for
     // none. With one, maps without modifier ratings are left out.
     [BindProperty(SupportsGet = true)]
@@ -104,6 +108,9 @@ public class LeaderboardsModel : BasePageModel
 
         if (!MapTags.All.Any(t => t.Key == Tag)) Tag = null;
         leaderboardQuery = MapTags.Filter(leaderboardQuery, Tag);
+
+        if (Manual != null && !MapTags.IsMapType(Manual) && !MapTags.ManualFilters.Any(f => f.Key == Manual)) Manual = null;
+        leaderboardQuery = MapTags.FilterManual(leaderboardQuery, Manual);
 
         if (RangeMin is float min)
         {
@@ -183,7 +190,7 @@ public class LeaderboardsModel : BasePageModel
                 Id = l.Id, Name = l.Name, Mapper = l.Mapper, Cover = l.Cover, ModeName = l.ModeName, DifficultyName = l.DifficultyName,
                 Stars = l.ModifiersRating!.SSStars, PassRating = l.ModifiersRating.SSPassRating, AccRating = l.ModifiersRating.SSAccRating,
                 TechRating = l.ModifiersRating.SSTechRating, Worth = l.ModifiersRating.SSWorth, WorthP75 = l.ModifiersRating.SSWorth, NoteCount = l.NoteCount, TopPlayShare = l.TopPlayShare, TopPlayShareRelative = l.TopPlayShareRelative,
-                IsLinear = l.IsLinear, IsFitbeat = l.IsFitbeat, IsBombReset = l.IsBombReset, IsInline = l.IsInline, MapType = l.MapType, Inlines = l.Inlines, PeakEbpm = l.PeakEbpm * 0.85f,
+                IsLinear = l.IsLinear, IsFitbeat = l.IsFitbeat, IsBombReset = l.IsBombReset, IsInline = l.IsInline, MapType = l.MapType, ManualMapType = l.ManualMapType, Inlines = l.Inlines, PeakEbpm = l.PeakEbpm * 0.85f,
                 PredictedAcc = l.ModifiersRating.SSPredictedAcc, Duration = l.Duration / 0.85f, Njs = l.Njs, LinearPercent = l.LinearPercent, Count = l.Count,
             }),
             "FS" => withRatings.Select(l => new Leaderboard
@@ -191,7 +198,7 @@ public class LeaderboardsModel : BasePageModel
                 Id = l.Id, Name = l.Name, Mapper = l.Mapper, Cover = l.Cover, ModeName = l.ModeName, DifficultyName = l.DifficultyName,
                 Stars = l.ModifiersRating!.FSStars, PassRating = l.ModifiersRating.FSPassRating, AccRating = l.ModifiersRating.FSAccRating,
                 TechRating = l.ModifiersRating.FSTechRating, Worth = l.ModifiersRating.FSWorth, WorthP75 = l.ModifiersRating.FSWorth, NoteCount = l.NoteCount, TopPlayShare = l.TopPlayShare, TopPlayShareRelative = l.TopPlayShareRelative,
-                IsLinear = l.IsLinear, IsFitbeat = l.IsFitbeat, IsBombReset = l.IsBombReset, IsInline = l.IsInline, MapType = l.MapType, Inlines = l.Inlines, PeakEbpm = l.PeakEbpm * 1.2f,
+                IsLinear = l.IsLinear, IsFitbeat = l.IsFitbeat, IsBombReset = l.IsBombReset, IsInline = l.IsInline, MapType = l.MapType, ManualMapType = l.ManualMapType, Inlines = l.Inlines, PeakEbpm = l.PeakEbpm * 1.2f,
                 PredictedAcc = l.ModifiersRating.FSPredictedAcc, Duration = l.Duration / 1.2f, Njs = l.Njs, LinearPercent = l.LinearPercent, Count = l.Count,
             }),
             _ => withRatings.Select(l => new Leaderboard
@@ -199,7 +206,7 @@ public class LeaderboardsModel : BasePageModel
                 Id = l.Id, Name = l.Name, Mapper = l.Mapper, Cover = l.Cover, ModeName = l.ModeName, DifficultyName = l.DifficultyName,
                 Stars = l.ModifiersRating!.SFStars, PassRating = l.ModifiersRating.SFPassRating, AccRating = l.ModifiersRating.SFAccRating,
                 TechRating = l.ModifiersRating.SFTechRating, Worth = l.ModifiersRating.SFWorth, WorthP75 = l.ModifiersRating.SFWorth, NoteCount = l.NoteCount, TopPlayShare = l.TopPlayShare, TopPlayShareRelative = l.TopPlayShareRelative,
-                IsLinear = l.IsLinear, IsFitbeat = l.IsFitbeat, IsBombReset = l.IsBombReset, IsInline = l.IsInline, MapType = l.MapType, Inlines = l.Inlines, PeakEbpm = l.PeakEbpm * 1.5f,
+                IsLinear = l.IsLinear, IsFitbeat = l.IsFitbeat, IsBombReset = l.IsBombReset, IsInline = l.IsInline, MapType = l.MapType, ManualMapType = l.ManualMapType, Inlines = l.Inlines, PeakEbpm = l.PeakEbpm * 1.5f,
                 PredictedAcc = l.ModifiersRating.SFPredictedAcc, Duration = l.Duration / 1.5f, Njs = l.Njs, LinearPercent = l.LinearPercent, Count = l.Count,
             }),
         };

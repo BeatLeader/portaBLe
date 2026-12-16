@@ -96,11 +96,12 @@ dotnet run -c Release -- rescore wwwroot/test.db Pp.TechWeight=5.5
 ### Stored data
 
 Each one updates a single part of a database, for one built before it existed or after a change to how it's computed. `rescore` already
-does all but the first three, which read the map files.
+does all but the first four, which read the map files or the manual tags.
 
 | Command | What it updates |
 |---|---|
 | `mapstats [db]` | The Analyzer's map statistics (patterns, walls, resets...) and the tags made from them. Analyzes the maps, about a minute. |
+| `manualtags [db]` | The map types tagged by hand on BeatLeader, shown next to the tagging model's on the Leaderboards page. From `RatingAPI/Training/labeled_maps.csv`, written by [the tagging model's training](RatingAPI/README.md). |
 | `njs [db]` | The note jump speeds |
 | `notecounts [db]` | The note counts, and the time between the first and last note |
 | `leaderboards [db]` | Everything on the leaderboards that comes from their scores, with the two below |

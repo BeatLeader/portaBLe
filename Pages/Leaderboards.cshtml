@@ -38,6 +38,17 @@
             <option value="@t.Key" selected="@(Model.Tag == t.Key)">@t.Label</option>
         }
     </select>
+    <select name="Manual" id="manual" class="form-select form-select-sm lb-mode" title="Map type tagged by hand on BeatLeader" onchange="this.form.submit()">
+        <option value="" selected="@(Model.Manual == null)">All manual tags</option>
+        @foreach (var f in MapTags.ManualFilters)
+        {
+            <option value="@f.Key" selected="@(Model.Manual == f.Key)">@f.Label</option>
+        }
+        @foreach (var t in MapTags.All.Where(t => MapTags.IsMapType(t.Key)))
+        {
+            <option value="@t.Key" selected="@(Model.Manual == t.Key)">Manual: @t.Label</option>
+        }
+    </select>
     <div class="lb-range">
         <select name="RangeBy" id="rangeBy" class="form-select form-select-sm lb-mode" onchange="if (this.form.RangeMin.value || this.form.RangeMax.value) this.form.submit()">
             <option value="Stars" selected="@(Model.RangeBy is not ("PassRating" or "AccRating" or "TechRating"))">Stars</option>
@@ -50,7 +61,7 @@
         <span class="text-muted small">to</span>
         <input type="number" name="RangeMax" class="form-control form-control-sm lb-range-input" step="0.01" min="0" value="@RangeValue(Model.RangeMax)" placeholder="max" onchange="this.form.submit()" />
     </div>
-    @if (!string.IsNullOrEmpty(Model.SearchString) || !string.IsNullOrEmpty(Model.ModeName) || Model.HasRange || Model.Tag != null)
+    @if (!string.IsNullOrEmpty(Model.SearchString) || !string.IsNullOrEmpty(Model.ModeName) || Model.HasRange || Model.Tag != null || Model.Manual != null)
     {
         <a asp-page="./Leaderboards" asp-route-sortBy="@Model.SortBy" asp-route-sortDescending="@Model.SortDescending" asp-route-modifier="@Model.Modifier" asp-route-view="@Model.CurrentView" asp-route-db="@Model.SelectedDatabase" class="btn btn-sm btn-outline-secondary">Clear</a>
     }
@@ -291,7 +302,7 @@
     static string DifficultyLabel(string? difficulty) => difficulty == "ExpertPlus" ? "Expert+" : difficulty ?? "";
 
     // Clicking the current sort column flips the order; another column starts descending
-    private string SortUrl(string sortBy, bool descending) => Url.Page("./Leaderboards", new { sortBy, sortDescending = descending, searchString = Model.SearchString, modeName = Model.ModeName, rangeBy = RangeByRoute(), rangeMin = RangeValue(Model.RangeMin), rangeMax = RangeValue(Model.RangeMax), modifier = Model.Modifier, tag = Model.Tag, view = Model.CurrentView, db = Model.SelectedDatabase })!;
+    private string SortUrl(string sortBy, bool descending) => Url.Page("./Leaderboards", new { sortBy, sortDescending = descending, searchString = Model.SearchString, modeName = Model.ModeName, rangeBy = RangeByRoute(), rangeMin = RangeValue(Model.RangeMin), rangeMax = RangeValue(Model.RangeMax), modifier = Model.Modifier, tag = Model.Tag, manual = Model.Manual, view = Model.CurrentView, db = Model.SelectedDatabase })!;
 
     private Microsoft.AspNetCore.Html.IHtmlContent SortLink(string sortBy, string label)
     {
@@ -306,11 +317,11 @@
             $"<th class=\"lb-num{(thClass.Length > 0 ? " " + thClass : "")}\" title=\"{System.Net.WebUtility.HtmlEncode(title)}\">{SortLink(sortBy, label)}</th>");
 
     // The same list in another view, back to page 1
-    private string ViewUrl(string view) => Url.Page("./Leaderboards", new { sortBy = Model.SortBy, sortDescending = Model.SortDescending, searchString = Model.SearchString, modeName = Model.ModeName, rangeBy = RangeByRoute(), rangeMin = RangeValue(Model.RangeMin), rangeMax = RangeValue(Model.RangeMax), modifier = Model.Modifier, tag = Model.Tag, view, db = Model.SelectedDatabase })!;
+    private string ViewUrl(string view) => Url.Page("./Leaderboards", new { sortBy = Model.SortBy, sortDescending = Model.SortDescending, searchString = Model.SearchString, modeName = Model.ModeName, rangeBy = RangeByRoute(), rangeMin = RangeValue(Model.RangeMin), rangeMax = RangeValue(Model.RangeMax), modifier = Model.Modifier, tag = Model.Tag, manual = Model.Manual, view, db = Model.SelectedDatabase })!;
 
     private Microsoft.AspNetCore.Html.IHtmlContent PageLink(int page, string label)
     {
-        string url = Url.Page("./Leaderboards", new { currentPage = page, sortBy = Model.SortBy, sortDescending = Model.SortDescending, searchString = Model.SearchString, modeName = Model.ModeName, rangeBy = RangeByRoute(), rangeMin = RangeValue(Model.RangeMin), rangeMax = RangeValue(Model.RangeMax), modifier = Model.Modifier, tag = Model.Tag, view = Model.CurrentView, db = Model.SelectedDatabase })!;
+        string url = Url.Page("./Leaderboards", new { currentPage = page, sortBy = Model.SortBy, sortDescending = Model.SortDescending, searchString = Model.SearchString, modeName = Model.ModeName, rangeBy = RangeByRoute(), rangeMin = RangeValue(Model.RangeMin), rangeMax = RangeValue(Model.RangeMax), modifier = Model.Modifier, tag = Model.Tag, manual = Model.Manual, view = Model.CurrentView, db = Model.SelectedDatabase })!;
         return new Microsoft.AspNetCore.Html.HtmlString($"<a class=\"page-link\" href=\"{url}\">{label}</a>");
     }
 }
