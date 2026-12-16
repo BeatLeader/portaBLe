@@ -12,16 +12,6 @@
       "Description": "Current production (autoreweighted)"
     },
     {
-      "Name": "Dev Acc",
-      "FileName": "db-20261109002953-6383.db",
-      "Description": "Dev Acc"
-    },
-    {
-      "Name": "Dev Acc Autoreweighted",
-      "FileName": "db-20261109003033-3939.db",
-      "Description": "Dev Acc (autoreweighted)"
-    },
-    {
       "Name": "Dev No NJS",
       "FileName": "db-20261212232418-3871.db",
       "Description": "Prod formula, parity model without NJS, notes grouped by time"
@@ -33,8 +23,8 @@
     },
     {
       "Name": "New tags",
-      "FileName": "Database.db",
-      "Description": "Retrained tagging model, with the manual tags (local)"
+      "FileName": "db-20261216182229-3287.db",
+      "Description": "Retrained tagging model, with the manual tags"
     }
   ]
 }
