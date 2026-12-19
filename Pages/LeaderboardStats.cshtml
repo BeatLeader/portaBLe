@@ -35,6 +35,29 @@
     <input type="hidden" name="view" value="@Model.View" />
 </form>
 
+@* Star distribution of the filtered maps; the modifier is switched in the page, without reloading *@
+<div class="star-card mb-4">
+    <div class="star-card-head">
+        <div></div>
+        <div class="text-center">
+            <h3 class="star-card-title">Star ratings</h3>
+            <div class="star-card-sub" id="starChartSubtitle"></div>
+        </div>
+        <div class="d-flex align-items-center gap-2 justify-content-end">
+            <span class="star-chip-dot" id="starChartDot"></span>
+            <select id="starModifier" class="form-select form-select-sm star-select" aria-label="Speed modifier">
+                @foreach (var (key, label, _) in LeaderboardStatsModel.ChartModifiers)
+                {
+                    <option value="@key">@label</option>
+                }
+            </select>
+        </div>
+    </div>
+    <div class="star-chart-wrap">
+        <canvas id="starChart" role="img" aria-label="Ranked difficulties per star rating"></canvas>
+    </div>
+</div>
+
 @* Columns are grouped in views; the sorted column always shows *@
 <ul class="nav nav-tabs mb-2">
     @foreach (var (key, label) in LeaderboardStatsModel.Views)
@@ -178,6 +201,53 @@
         text-align: center;
     }
 
+    .star-card {
+        background: #15151d;
+        color: #f4f4f6;
+        border-radius: 1.25rem;
+        padding: 1.5rem 1.75rem 1rem;
+    }
+
+    .star-card-head {
+        /* Title centred on the card, whatever the width of the modifier picker on the right */
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        align-items: start;
+        gap: 1rem;
+    }
+
+    .star-card-title {
+        font-size: 2rem;
+        font-weight: 700;
+        margin: 0;
+    }
+
+    .star-card-sub {
+        color: #a3a3b2;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .star-chip-dot {
+        width: 0.9rem;
+        height: 0.9rem;
+        border-radius: 0.2rem;
+    }
+
+    .star-select {
+        width: auto;
+        background-color: #22222c;
+        color: #f4f4f6;
+        border-color: #3a3a48;
+        color-scheme: dark;
+        background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23a3a3b2' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+    }
+
+    .star-chart-wrap {
+        position: relative;
+        height: 320px;
+        margin-top: 1rem;
+    }
+
     .worth-high { background: #fde2e1; color: #b02a37; }
     .worth-low { background: #dde9f8; color: #1f5fa8; }
 </style>
@@ -196,3 +266,65 @@
         });
     });
 </script>
+
+@section Scripts {
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script>
+        (function () {
+            const histograms = @Json.Serialize(Model.StarHistograms);
+            const modifiers = @Json.Serialize(LeaderboardStatsModel.ChartModifiers.Select(m => new { key = m.Key, label = m.Label, color = m.Color }));
+            const select = document.getElementById('starModifier');
+            const ink = '#a3a3b2', grid = '#2a2a36';
+            const fmt = new Intl.NumberFormat('en-US');
+
+            // The picked modifier is remembered across reloads (search, filters, sorting)
+            const saved = localStorage.getItem('portaBLe_starModifier');
+            if (saved && modifiers.some(m => m.key === saved)) select.value = saved;
+
+            const chart = new Chart(document.getElementById('starChart'), {
+                type: 'bar',
+                data: { labels: [], datasets: [{ data: [], borderRadius: { topLeft: 4, topRight: 4 }, borderSkipped: 'bottom', barPercentage: 0.45, categoryPercentage: 1 }] },
+                options: {
+                    maintainAspectRatio: false,
+                    animation: { duration: 250 },
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            displayColors: false,
+                            callbacks: {
+                                title: items => `${items[0].label}–${Number(items[0].label) + 1} stars`,
+                                label: item => `${fmt.format(item.raw)} difficulties`
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, border: { display: false }, ticks: { color: ink }, title: { display: true, text: 'Stars', color: ink } },
+                        y: { beginAtZero: true, grid: { color: grid }, border: { display: false }, ticks: { color: ink, precision: 0, callback: v => fmt.format(v) } }
+                    }
+                }
+            });
+
+            function show(key) {
+                const modifier = modifiers.find(m => m.key === key) || modifiers[0];
+                const counts = histograms[modifier.key] || [];
+                const total = counts.reduce((a, b) => a + b, 0);
+
+                chart.data.labels = counts.map((_, i) => String(i));
+                chart.data.datasets[0].data = counts;
+                chart.data.datasets[0].backgroundColor = modifier.color;
+                chart.data.datasets[0].hoverBackgroundColor = modifier.color;
+                chart.update();
+
+                document.getElementById('starChartSubtitle').textContent = `${fmt.format(total)} ranked difficulties`;
+                document.getElementById('starChartDot').style.background = modifier.color;
+            }
+
+            select.addEventListener('change', () => {
+                localStorage.setItem('portaBLe_starModifier', select.value);
+                show(select.value);
+            });
+            show(select.value);
+        })();
+    </script>
+}

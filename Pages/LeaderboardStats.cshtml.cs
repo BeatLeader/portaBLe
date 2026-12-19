@@ -131,6 +131,53 @@ public class LeaderboardStatsModel : BasePageModel
             .Take(pageSize)
             .ToListAsync();
 
+        await LoadStarHistograms(query);
+
         return Page();
+    }
+
+    // Speed modifiers of the star chart: key, label, colour (validated for the chart's dark surface)
+    public static readonly (string Key, string Label, string Color)[] ChartModifiers =
+    {
+        ("None", "No modifier", "#a855f7"),
+        ("SS", "Slower Song", "#3b82f6"),
+        ("FS", "Faster Song", "#ec4899"),
+        ("SF", "Super Fast Song", "#cf800a"),
+    };
+
+    // Ranked difficulties per whole star (index = floor(stars)), for each speed modifier, over the filtered maps.
+    // A modifier rating of 0 means not rated: left out.
+    public Dictionary<string, int[]> StarHistograms { get; set; } = new();
+
+    private async Task LoadStarHistograms(IQueryable<Leaderboard> filtered)
+    {
+        var ratings = await filtered
+            .Select(l => new
+            {
+                l.Stars,
+                SS = l.ModifiersRating == null ? 0 : l.ModifiersRating.SSStars,
+                FS = l.ModifiersRating == null ? 0 : l.ModifiersRating.FSStars,
+                SF = l.ModifiersRating == null ? 0 : l.ModifiersRating.SFStars,
+            })
+            .ToListAsync();
+
+        var byModifier = new Dictionary<string, IEnumerable<float>>
+        {
+            ["None"] = ratings.Select(r => r.Stars),
+            ["SS"] = ratings.Select(r => r.SS),
+            ["FS"] = ratings.Select(r => r.FS),
+            ["SF"] = ratings.Select(r => r.SF),
+        };
+
+        var valid = byModifier.ToDictionary(kv => kv.Key, kv => kv.Value.Where(s => s > 0 && float.IsFinite(s)).ToList());
+        // One x axis for every modifier, so switching keeps the bins in place
+        int bins = valid.Values.SelectMany(s => s).Select(s => (int)s).DefaultIfEmpty(0).Max() + 1;
+
+        foreach (var (key, stars) in valid)
+        {
+            var counts = new int[bins];
+            foreach (var s in stars) counts[(int)s]++;
+            StarHistograms[key] = counts;
+        }
     }
 }
