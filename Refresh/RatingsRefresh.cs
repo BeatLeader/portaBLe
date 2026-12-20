@@ -134,15 +134,17 @@ public static class RatingsRefresh
         foreach (var lb in leaderboards)
         {
             lb.AccReweight = 0;
-            float Rate(MapRatings r) => (float)AccRating.Rate(r.PredictedAcc, r.PassRating, r.TechRating, lb.HitDistance, lb.HardSwingRatio);
-            lb.AccRating = Rate(RatingMath.NomodRatings(lb));
+            // The high ebpm correction is for nomod only
+            float Rate(MapRatings r, bool nomod) =>
+                (float)AccRating.Rate(r.PredictedAcc, r.PassRating, r.TechRating, lb.HitDistance, lb.HardSwingRatio, nomod ? lb.PeakEbpm : 0);
+            lb.AccRating = Rate(RatingMath.NomodRatings(lb), true);
             if (lb.ModifiersRating is ModifiersRating mod)
             {
                 foreach (var modifier in RatingMath.SpeedModifiers)
                 {
                     var ratings = RatingMath.SpeedRatings(mod, modifier, null)!.Value;
                     // The predicted acc, pass and tech are stored blended already (SpeedBlend)
-                    float acc = (float)SpeedBlend.FewNotes(lb.AccRating, Rate(ratings), lb.NoteCount);
+                    float acc = (float)SpeedBlend.FewNotes(lb.AccRating, Rate(ratings, false), lb.NoteCount);
                     RatingMath.SetSpeedRatings(mod, modifier, ratings with { AccRating = acc });
                 }
             }

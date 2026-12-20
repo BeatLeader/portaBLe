@@ -40,6 +40,7 @@ public static class BalanceTuner
         };
         result.Current = RatingsTransform.Measure(data, ratedWith, ratedWith, reference);
         Console.WriteLine($"Balance tuning: in code: {BalanceMetrics.Describe(result.Current.Balance)}");
+        Console.WriteLine($"Balance tuning: in code: {BalanceMetrics.Describe(result.Current.Shortfall)}");
 
         var best = ratedWith.Clone();
         for (int round = 1; round <= rounds; round++)
@@ -82,6 +83,7 @@ public static class BalanceTuner
         result.SuggestedConstants = best;
         result.Suggested = RatingsTransform.Measure(data, ratedWith, best, reference);
         Console.WriteLine($"Balance tuning: suggested {best}: {BalanceMetrics.Describe(result.Suggested.Balance)}");
+        Console.WriteLine($"Balance tuning: suggested: {BalanceMetrics.Describe(result.Suggested.Shortfall)}");
 
         var path = Path.Combine(webRootPath, FileName);
         await File.WriteAllTextAsync(path, JsonSerializer.Serialize(result, JsonOptions));
@@ -145,6 +147,14 @@ public static class BalanceTuner
             Target = b => b.PredictedAccGap,
             Grid = (center, round) => Enumerable.Range(-3, 7).Select(i => center + i * 0.0011 / round).ToArray(),
         },
+        new Knob
+        {
+            Name = nameof(RatingConstants.EbpmSlope),
+            TargetLabel = "Worth of maps of 400+ peak ebpm minus other maps of the same stars",
+            Get = c => c.EbpmSlope, Set = (c, v) => c.EbpmSlope = v,
+            Target = b => b.HighEbpmGap,
+            Grid = (center, round) => Enumerable.Range(-3, 7).Select(i => Math.Max(0, center + i * 0.003 / round)).Distinct().ToArray(),
+        },
     };
 
     // Why the constant should stay where it is, null when it should move
@@ -154,7 +164,7 @@ public static class BalanceTuner
         if (finite.Count == 0) return null;
         var atCurrent = finite.OrderBy(p => Math.Abs(p.Value - current)).First();
         if (Math.Abs(atCurrent.Target) <= TargetTolerance)
-            return FormattableString.Invariant($"within tolerance, {atCurrent.Target:+0.000;-0.000}");
+            return $"within tolerance, {BalanceMetrics.Signed(atCurrent.Target)}";
         double response = finite.Max(p => p.Target) - finite.Min(p => p.Target);
         if (response < MinResponse)
             return FormattableString.Invariant($"barely reacts, {response:0.000} over the range tried");

@@ -18,9 +18,11 @@ public class RatingConstants
     // acc rating = AccScale / curve(effective acc + AccOffset) (AccRating)
     public double AccScale { get; set; } = AccRating.Scale;
     public double AccOffset { get; set; } = AccRating.Offset;
+    // AccRating.HighEbpmSlope: acc taken off the effective acc per 100 peak ebpm above its knee
+    public double EbpmSlope { get; set; } = AccRating.HighEbpmSlope;
 
     public RatingConstants Clone() => (RatingConstants)MemberwiseClone();
 
     public override string ToString() => FormattableString.Invariant(
-        $"pass calibration {PassCalibration:0.####}, OneSaber nerf {OneSaberNerf:0.###}, tech weight {TechWeight:0.####}, acc scale {AccScale:0.####}, acc offset {AccOffset:0.####}");
+        $"pass calibration {PassCalibration:0.####}, OneSaber nerf {OneSaberNerf:0.###}, tech weight {TechWeight:0.####}, acc scale {AccScale:0.####}, acc offset {AccOffset:0.####}, ebpm slope {EbpmSlope:0.#####}");
 }

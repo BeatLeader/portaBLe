@@ -48,6 +48,9 @@ public static class BalanceMetrics
             TechShareGap = QuintileGap(used, m => shares[m].Tech, worth),
             OneSaberMaps = oneSaber.Count,
             OneSaberGap = OneSaberGap(data, oneSaber, standard, worth),
+            HighEbpmMaps = used.Count(m => data.Maps[m].Leaderboard.PeakEbpm >= HighEbpm),
+            HighEbpmGap = BandGap(data, used.Where(m => data.Maps[m].Leaderboard.PeakEbpm >= HighEbpm).ToList(),
+                used.Where(m => data.Maps[m].Leaderboard.PeakEbpm < HighEbpm).ToList(), worth, MinHighEbpmMaps),
             WorthSpread = used.Count > 1 ? Math.Sqrt(used.Average(m => worth[m]!.Value * worth[m]!.Value)) : 0,
             Top1000PassShare = sumAll > 0 ? sumPass / sumAll : 0,
             Top1000AccShare = sumAll > 0 ? sumAcc / sumAll : 0,
@@ -56,18 +59,101 @@ public static class BalanceMetrics
         };
     }
 
-    // OneSaber maps' average worth minus Standard maps' in the same star ranges (each OneSaber map compared with the
-    // Standard maps of its own range, so the result doesn't depend on how OneSaber maps are spread over the stars)
-    private static double OneSaberGap(ScoreSet data, List<int> oneSaber, List<int> standard, double?[] worth)
+    // OneSaber maps' average worth minus Standard maps' in the same star ranges
+    private static double OneSaberGap(ScoreSet data, List<int> oneSaber, List<int> standard, double?[] worth) =>
+        BandGap(data, oneSaber, standard, worth, MinOneSaberMaps);
+
+    // Speed maps: peak ebpm from which a map counts as one (AccRating.HighEbpmSlope's target), and how many it takes
+    public const double HighEbpm = 400;
+    private const int MinHighEbpmMaps = 10;
+
+    // The maps' average worth minus the others' in the same star ranges (each map compared with the others of its own range, so
+    // the result doesn't depend on how the maps are spread over the stars). 0 under minMaps maps.
+    private static double BandGap(ScoreSet data, List<int> maps, List<int> others, double?[] worth, int minMaps)
     {
-        if (oneSaber.Count < MinOneSaberMaps || standard.Count == 0) return 0;
-        var standardByBand = standard.GroupBy(m => data.Maps[m].StarBand).ToDictionary(g => g.Key, g => g.Average(m => worth[m]!.Value));
-        var gaps = oneSaber
-            .Where(m => standardByBand.ContainsKey(data.Maps[m].StarBand))
-            .Select(m => worth[m]!.Value - standardByBand[data.Maps[m].StarBand])
+        if (maps.Count < minMaps || others.Count == 0) return 0;
+        var othersByBand = others.GroupBy(m => data.Maps[m].StarBand).ToDictionary(g => g.Key, g => g.Average(m => worth[m]!.Value));
+        var gaps = maps
+            .Where(m => othersByBand.ContainsKey(data.Maps[m].StarBand))
+            .Select(m => worth[m]!.Value - othersByBand[data.Maps[m].StarBand])
             .ToList();
         return gaps.Count > 0 ? gaps.Average() : 0;
     }
+
+    // ---- Acc shortfall ----------------------------------------------------------------------------------------------------------
+
+    // Worth compares each map with maps of its stars, so it can't see what all the maps of a star range share. This checks the
+    // acc rating's input against scores instead: each map's top 10 nomod accuracies minus the effective acc its acc rating uses
+    // (AccRating.EffectiveAcc, with the candidate's ebpm slope), in points. Top players fall a bit short of the prediction
+    // everywhere (the acc offset absorbs it); where they fall further short, the map pays everyone less than its stars say.
+    // A group of maps whose median is off the overall one by more than ShortfallTolerance points is an inconsistency.
+    public static double ShortfallTolerance { get; set; } = 0.25;
+    private const int ShortfallTop = 10;
+    private const int MinShortfallMaps = 8;
+
+    public static AccShortfall Shortfall(ScoreSet data, RatingConstants constants)
+    {
+        var values = new List<(int Map, double Gap)>();
+        var top = new List<float>();
+        for (int m = 0; m < data.Maps.Length; m++)
+        {
+            var lb = data.Maps[m].Leaderboard;
+            if (!(lb.PredictedAcc > 0 && lb.PredictedAcc < 1)) continue;
+            top.Clear();
+            foreach (var s in data.Maps[m].Scores)
+            {
+                if (data.ScoreModifiers[s].Length == 0 && data.ScoreAcc[s] > 0 && data.ScoreAcc[s] <= 1) top.Add(data.ScoreAcc[s]);
+            }
+            if (top.Count < ShortfallTop) continue;
+            top.Sort();
+            double mean = 0;
+            for (int i = top.Count - ShortfallTop; i < top.Count; i++) mean += top[i];
+            mean /= ShortfallTop;
+            double effective = RatingAPI.Ratings.AccRating.EffectiveAcc(lb.PredictedAcc, lb.PassRating, lb.HitDistance, lb.PeakEbpm,
+                constants.EbpmSlope);
+            values.Add((m, (mean - effective) * 100));
+        }
+
+        double median = Statistics.Median(values.Select(v => v.Gap));
+        var result = new AccShortfall { Maps = values.Count, Median = median };
+        List<ShortfallGroup> Groups(Func<int, double> feature, double[] cuts, string unit, string format)
+        {
+            var groups = new List<ShortfallGroup>();
+            for (int i = 0; i <= cuts.Length; i++)
+            {
+                double low = i == 0 ? double.NegativeInfinity : cuts[i - 1], high = i == cuts.Length ? double.PositiveInfinity : cuts[i];
+                var gaps = values.Where(v => feature(v.Map) >= low && feature(v.Map) < high).Select(v => v.Gap).ToList();
+                if (gaps.Count == 0) continue;
+                string name = i == 0 ? $"under {cuts[0].ToString(format)}{unit}"
+                    : i == cuts.Length ? $"{low.ToString(format)}{unit}+"
+                    : $"{low.ToString(format)}-{high.ToString(format)}{unit}";
+                double groupMedian = Statistics.Median(gaps);
+                groups.Add(new ShortfallGroup { Name = name, Maps = gaps.Count, Median = groupMedian, Mean = gaps.Average(), Offset = groupMedian - median });
+            }
+            return groups;
+        }
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        string F(double v, string format) => v.ToString(format, invariant);
+        result.ByStars = Groups(m => data.Maps[m].Stars, Enumerable.Range(1, StarRanges.Count - 1).Select(i => i * StarRanges.Width).ToArray(), "*", "0.#")
+            .Where(g => g.Maps > 0).ToList();
+        result.ByPeakEbpm = Groups(m => data.Maps[m].Leaderboard.PeakEbpm, new double[] { 300, 350, 400, 450, 500 }, " ebpm", "0");
+        result.ByPass = Groups(m => data.Maps[m].Leaderboard.PassRating, new double[] { 10, 12, 13, 14, 15 }, " pass", "0");
+        result.ByPredictedAcc = Groups(m => data.Maps[m].Leaderboard.PredictedAcc * 100, new double[] { 96, 96.5, 97, 97.5, 98, 98.5, 99 }, "%", "0.0#");
+        foreach (var (kind, groups) in new[] { ("stars", result.ByStars), ("peak ebpm", result.ByPeakEbpm), ("pass", result.ByPass), ("predicted acc", result.ByPredictedAcc) })
+        {
+            foreach (var g in groups.Where(g => g.Maps >= MinShortfallMaps && Math.Abs(g.Offset) > ShortfallTolerance))
+            {
+                result.Inconsistencies.Add($"{kind} {g.Name} ({g.Maps} maps): top 10 {F(g.Median, "+0.00;-0.00")} points vs the effective acc, " +
+                    $"{F(g.Offset, "+0.00;-0.00")} off the {F(median, "+0.00;-0.00")} of all maps");
+            }
+        }
+        return result;
+    }
+
+    public static string Describe(AccShortfall s) => s.Inconsistencies.Count == 0
+        ? FormattableString.Invariant($"acc shortfall consistent ({s.Maps} maps, median {s.Median:+0.00;-0.00} points, tolerance {ShortfallTolerance})")
+        : FormattableString.Invariant($"acc shortfall: {s.Inconsistencies.Count} inconsistencies (median {s.Median:+0.00;-0.00} points):") + Environment.NewLine +
+          string.Join(Environment.NewLine, s.Inconsistencies.Select(i => "  " + i));
 
     // Worth of the top 20% of maps by a feature minus the bottom 20%
     private static double QuintileGap(List<int> used, Func<int, double> feature, double?[] worth)
@@ -207,6 +293,12 @@ public static class BalanceMetrics
         return 1 - 6 * sum / (n * ((double)n * n - 1));
     }
 
-    public static string Describe(BalanceStats b) => FormattableString.Invariant(
-        $"pass slope {b.PassShareSlope:+0.000;-0.000}, tech slope {b.TechShareSlope:+0.000;-0.000}, predicted acc gap {b.PredictedAccGap:+0.000;-0.000}, one saber gap {b.OneSaberGap:+0.000;-0.000}");
+    public static string Describe(BalanceStats b) =>
+        $"pass slope {Signed(b.PassShareSlope)}, tech slope {Signed(b.TechShareSlope)}, predicted acc gap {Signed(b.PredictedAccGap)}, " +
+        $"one saber gap {Signed(b.OneSaberGap)}, high ebpm gap {Signed(b.HighEbpmGap)} ({b.HighEbpmMaps} maps)";
+
+    // With its sign, and none when it rounds to 0 (a negative value rounding to 0 printed "-+0.000")
+    public static string Signed(double value) => Math.Round(value, 3) == 0
+        ? "0.000"
+        : value.ToString("+0.000;-0.000", System.Globalization.CultureInfo.InvariantCulture);
 }

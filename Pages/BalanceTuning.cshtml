@@ -86,6 +86,7 @@
                 <tr><td>Most minus least pass-heavy 20%</td><td class="text-end">@Signed(a.PassShareGap)</td><td class="text-end">@Signed(b.PassShareGap)</td></tr>
                 <tr><td>Most minus least tech-heavy 20%</td><td class="text-end">@Signed(a.TechShareGap)</td><td class="text-end">@Signed(b.TechShareGap)</td></tr>
                 <tr><td>OneSaber vs Standard of the same stars (@a.OneSaberMaps maps)</td><td class="text-end">@Signed(a.OneSaberGap)</td><td class="text-end">@Signed(b.OneSaberGap)</td></tr>
+                <tr><td>400+ peak ebpm vs others of the same stars (@a.HighEbpmMaps maps)</td><td class="text-end">@Signed(a.HighEbpmGap)</td><td class="text-end">@Signed(b.HighEbpmGap)</td></tr>
                 <tr class="table-light"><td>Typical distance from the average for the map's stars ↓</td><td class="text-end">@a.WorthSpread.ToString("0.000")</td><td class="text-end">@b.WorthSpread.ToString("0.000")</td></tr>
             </tbody>
         </table>
@@ -157,6 +158,47 @@
         </tbody>
     </table>
 </div>
+
+@{
+    var ca = r.Current.Shortfall;
+    var cb = r.Suggested.Shortfall;
+}
+<h4>Acc shortfall</h4>
+<p class="small text-muted">Each map's top 10 nomod accuracies minus the effective acc its acc rating uses, in points: median of the maps of each kind.
+    Worth compares maps with others of their stars, so it can't see what a whole star range has in common: this can. Top players fall
+    a little short everywhere (the acc offset absorbs it); a kind of map where they fall further short pays everyone less than its stars
+    say, one where they don't pays more. In red: off the median of all maps (@Signed(ca.Median, "0.00") in code, @Signed(cb.Median, "0.00")
+    suggested) by more than @portaBLe.Balance.BalanceMetrics.ShortfallTolerance.ToString("0.00") points, on 8 maps or more.</p>
+@if (ca.Maps == 0)
+{
+    <div class="alert alert-warning">Not in this result: run <code>balancetune</code> again.</div>
+}
+else
+{
+    @if (cb.Inconsistencies.Count > 0)
+    {
+        <div class="alert alert-warning small mb-2"><b>Suggested constants:</b><ul class="mb-0">@foreach (var i in cb.Inconsistencies) { <li>@i</li> }</ul></div>
+    }
+    <div class="row g-3">
+        @foreach (var (title, x, y) in new[] { ("Stars", ca.ByStars, cb.ByStars), ("Peak ebpm", ca.ByPeakEbpm, cb.ByPeakEbpm), ("Pass", ca.ByPass, cb.ByPass), ("Predicted acc", ca.ByPredictedAcc, cb.ByPredictedAcc) })
+        {
+            <div class="col-md-3">
+                <table class="table table-sm small">
+                    <thead><tr><th>@title</th><th class="text-end">Maps</th><th class="text-end">In code</th><th class="text-end">Suggested</th></tr></thead>
+                    <tbody>
+                        @for (int i = 0; i < x.Count; i++)
+                        {
+                            var g = x[i];
+                            var h = y.FirstOrDefault(v => v.Name == g.Name) ?? g;
+                            string Flag(portaBLe.Balance.ShortfallGroup v) => v.Maps >= 8 && Math.Abs(v.Offset) > portaBLe.Balance.BalanceMetrics.ShortfallTolerance ? "text-danger" : "";
+                            <tr><td>@g.Name</td><td class="text-end">@g.Maps</td><td class="text-end @Flag(g)">@Signed(g.Median, "0.00")</td><td class="text-end @Flag(h)">@Signed(h.Median, "0.00")</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+}
 
 <h4>Sweeps</h4>
 <p class="small text-muted">Each constant tried around the current best value; the suggestion is where the line crosses 0. Later rounds start from the earlier suggestions. The dotted line is the rank correlation with the constants in code (right axis).</p>

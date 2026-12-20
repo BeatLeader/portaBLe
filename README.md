@@ -127,7 +127,7 @@ These don't change the database.
 
 | Command | What it does |
 |---|---|
-| `balancetune [db] [constants\|formula]` | Finds the rating constants that make every kind of map worth the same (`balance-tuning.json`), and tries values of the pp formula (`pp-formula.json`). Both are shown on the Balance Tuning page. Nothing is applied: copy the values you want to the code. `constants` or `formula` runs only one. |
+| `balancetune [db] [constants\|formula]` | Finds the rating constants that make every kind of map worth the same (`balance-tuning.json`), checks the top 10's acc against the acc ratings' input by kind of map ([acc shortfall](docs/worth.md#acc-shortfall-check)), and tries values of the pp formula (`pp-formula.json`). Both are shown on the Balance Tuning page. Nothing is applied: copy the values you want to the code. `constants` or `formula` runs only one. |
 | `worthspread [db]` | Prints how uneven the maps' worth is, by stars and by kind of map. The quickest way to see if a change made the balance better. |
 | `worthnoise [db] [quantile ...]` | Prints the measurement noise of the worth, for the reweighter's `NoisePerScore`. Quantiles 0 (mean) and 0.75 by default. |
 | `compare <db> <other db>` | Puts the maps and top players of two databases with the same scores side by side in `wwwroot/model-comparison.json`. |

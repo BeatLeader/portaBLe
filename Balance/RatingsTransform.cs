@@ -17,10 +17,11 @@ public static class RatingsTransform
         {
             var original = source.Maps[i];
             var lb = original.Leaderboard;
-            (float Pass, float Tech, float Acc) Moved(float pass, float tech, float acc, float predictedAcc) =>
-                Transform(pass, tech, acc, predictedAcc, lb.HitDistance, lb.HardSwingRatio, original.IsOneSaber, from, to);
+            // The high ebpm correction is for nomod only
+            (float Pass, float Tech, float Acc) Moved(float pass, float tech, float acc, float predictedAcc, bool nomod = false) =>
+                Transform(pass, tech, acc, predictedAcc, lb.HitDistance, lb.HardSwingRatio, nomod ? lb.PeakEbpm : 0, original.IsOneSaber, from, to);
 
-            var (pass, tech, acc) = Moved(lb.PassRating, lb.TechRating, lb.AccRating, lb.PredictedAcc);
+            var (pass, tech, acc) = Moved(lb.PassRating, lb.TechRating, lb.AccRating, lb.PredictedAcc, true);
             var copy = Copy(lb, pass, tech, acc);
             if (lb.ModifiersRating is ModifiersRating mod)
             {
@@ -35,7 +36,7 @@ public static class RatingsTransform
         return source.WithMaps(maps);
     }
 
-    private static (float Pass, float Tech, float Acc) Transform(float pass, float tech, float accRating, float predictedAcc, float hitDistance, float hardSwingRatio, bool oneSaber,
+    private static (float Pass, float Tech, float Acc) Transform(float pass, float tech, float accRating, float predictedAcc, float hitDistance, float hardSwingRatio, double peakEbpm, bool oneSaber,
         RatingConstants from, RatingConstants to)
     {
         double newPass = pass * (to.PassCalibration / from.PassCalibration);
@@ -56,9 +57,9 @@ public static class RatingsTransform
         double newAcc = accRating;
         if (predictedAcc > 0)
         {
-            // AccRating.Rate with its corrections, the high pass one at the new pass
-            double oldEffective = AccRating.EffectiveAcc(predictedAcc, pass, hitDistance);
-            double newEffective = AccRating.EffectiveAcc(predictedAcc, newPass, hitDistance);
+            // AccRating.Rate with its corrections, the high pass one at the new pass, the high ebpm one with each slope
+            double oldEffective = AccRating.EffectiveAcc(predictedAcc, pass, hitDistance, peakEbpm, from.EbpmSlope);
+            double newEffective = AccRating.EffectiveAcc(predictedAcc, newPass, hitDistance, peakEbpm, to.EbpmSlope);
             double oldBase = from.AccScale / AccRating.CurveValue(predictedAcc, oldEffective + from.AccOffset)
                 * AccRating.HardSwingMultiplier(pass, hardSwingRatio);
             double newBase = to.AccScale / AccRating.CurveValue(predictedAcc, newEffective + to.AccOffset)
@@ -80,6 +81,7 @@ public static class RatingsTransform
         Curve = lb.Curve,
         HitDistance = lb.HitDistance,
         HardSwingRatio = lb.HardSwingRatio,
+        PeakEbpm = lb.PeakEbpm,
         PassRating = pass,
         TechRating = tech,
         AccRating = acc,
@@ -105,6 +107,7 @@ public static class RatingsTransform
             Balance = BalanceMetrics.Measure(data, e, worth),
             Summary = BalanceMetrics.Summarize(data, e, reference),
             Bands = BalanceMetrics.Bands(data, e, reference, bandMeans),
+            Shortfall = BalanceMetrics.Shortfall(data, to),
         };
     });
 

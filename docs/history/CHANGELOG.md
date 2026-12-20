@@ -6,6 +6,30 @@ model comes from `beatsaber-replays-ai-2`.
 The goal is ratings that never need scores at rating time. Scores, replays and fail attempts are used offline, to fit and
 validate constants. The one exception is the acc reweighter (below), the only tool that changes ratings from scores.
 
+## High ebpm correction, acc shortfall check (dev-cleanup)
+
+- **Acc shortfall check** in `balancetune` (console and Balance Tuning page). Worth compares each map with maps of its stars, so it
+  can't see what a whole star range shares. The new check compares each map's top 10 nomod accuracies with the effective acc its acc
+  rating uses, by stars, peak ebpm, pass and predicted acc. It flags groups more than 0.25 points off the median of all maps.
+- What it found: against the raw predicted acc, the top 10 fall short by -0.1 on 9-11 star maps, -0.9 on 13 star maps and -1.7 on
+  14 star maps. The hard map correction covers most of it, and overshoots for the top 10 on 11-13 star / 96-96.5% maps (+0.25 to
+  +0.54 points). It stays as it is, because it's balanced on worth (all players). Peak ebpm explains the rest best: 450+ ebpm maps
+  were -4.1% worth (plain), and the top 10 were 1-2.7 points short on 500 ebpm streams.
+- **`AccRating.HighEbpmSlope` 0.00331** (new, knee 350 peak ebpm, cap 1%): the effective acc is lowered by 0.33 points per 100 peak ebpm
+  above 350, for nomod only. Tried on FS and SF too (with their own ebpm): their plays on 400+ ebpm maps then paid 0.986 of their
+  players' own 10th best, against 0.977 for the same players' nomod plays there (0.978 / 0.980 nomod only), and 22% more of them
+  reached players' top 50s (top play 814 -> 824, 750+ plays 131 -> 143). Their worth was already +0.02 to +0.03, partly from speed
+  specialists (players who are better at speed maps than their overall pp says), but even compared with the same players' own plays,
+  applying the correction to FS and SF overshot. It's the balance tuner's new `EbpmSlope` knob, which balances the worth of 400+ peak ebpm maps against others
+  of their stars: -0.018 -> 0.000.
+- `db-20261220205413-1478.db` / `db-20261220205458-4292.db` (AR) against `db-20261220182018-9428` / `db-20261220182104-4273` (AR): 450+ ebpm worth -0.041 -> -0.016
+  (AR -0.013 -> +0.002), 400-450 -0.009 -> +0.005 (AR -0.003 -> +0.007), their top 50 get 0.945 -> 0.958 of their own 10th best (AR,
+  450+). P75 worth RMS 0.0296 -> 0.0295 (AR 0.0175 both), top play 839 (AR 817 -> 814), 800+ plays 2 -> 3 (AR 4 -> 4), 700+ 1326 -> 1364
+  (AR 1316 -> 1366), median player 595.8 -> 595.6 (AR, PpMultiplier kept). 2cf6391 (448 ebpm, 98.1% predicted): 8.51 -> 9.04 stars,
+  top play 685 -> 717, 71st -> 23rd among its top 50 players' plays (AR).
+- The top 100's median pp on 13+ star maps is still below 12-13 (604 -> 606 vs 618 -> 619): the ebpm correction doesn't touch the
+  non-speed hard maps behind it.
+
 ## Acc AI longmapfix, Farmability off, rebalanced (dev-cleanup)
 
 - New Acc AI by LightAi: `model_sleep_bl_win32_alibi_final_longmapfix` (96 notes in, 32 predicted, ALiBi attention, gamma
