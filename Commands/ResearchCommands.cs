@@ -22,7 +22,14 @@ public static class ResearchCommands
             Argument.Value("seed") with { Default = "7" },
             Argument.Value("first plays", "Simulates new players who only have this many"),
         }, "Evaluates the song recommendations on plays hidden from them", EvaluateRecommendations),
-        new("accaieval", new[] { Argument.Database with { Required = true }, Argument.Value("other dbs", "The databases to compare it with, with the same scores") with { Many = true } }, "Compares the Acc AI of databases: their predicted acc against the acc players get, and the acc reweighter's multipliers", EvaluateAccAi),
+        new("accaieval", new[] { Argument.Database with { Required = true }, Argument.Value("other dbs", "The databases to compare it with, with the same scores. file.db@nofarm: rated with Farmability.Enabled=false") with { Many = true } }, "Compares the Acc AI of databases: their predicted acc against the acc players get, and the acc reweighter's multipliers", EvaluateAccAi),
+        new("accaicheck", new[]
+        {
+            Argument.Database,
+            Argument.Value("csv", "A training's predictions_val_*.csv") with { Required = true },
+            Argument.Value("max notes") with { Default = "300" },
+            Argument.Value("maps") with { Default = "10" },
+        }, "Runs the Acc AI through RatingAPI on the maps of a training's predictions CSV and compares (ACCAI_MODEL picks the .onnx)", CheckAccAi),
         new("songrecbench", new[] { Argument.Database, Argument.Value("players") with { Default = "10" } }, "Times the song recommendations", BenchmarkRecommendations),
     };
 
@@ -60,6 +67,12 @@ public static class ResearchCommands
 
     private static Task EvaluateAccAi(CommandArguments args) =>
         AccAiEvaluation.Run(CommandArguments.WebRoot, new[] { args.DatabasePath }.Concat(args.Others.Select(Path.GetFullPath)).ToList());
+
+    private static async Task CheckAccAi(CommandArguments args)
+    {
+        using var db = await args.OpenReadOnly();
+        await AccAiCheck.Run(db, Path.GetFullPath(args.At(0)!), args.IntAt(1, 300), args.IntAt(2, 10));
+    }
 
     private static Task BenchmarkRecommendations(CommandArguments args) =>
         RecommendationBenchmark.Run(() => Databases.Create($"Data Source={args.DatabasePath};Mode=ReadOnly;"), args.IntAt(0, 10));

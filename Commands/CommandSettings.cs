@@ -21,6 +21,7 @@ public static class CommandSettings
         ["Curve"] = (typeof(CurveSettings), () => CurveSettings.Current),
         ["Acc"] = (typeof(AccRating), () => null),
         ["Speed"] = (typeof(SpeedBlend), () => null),
+        ["Farmability"] = (typeof(RatingAPI.AccAi.Farmability), () => null),
         ["Worth"] = (typeof(WorthMeasure), () => null),
         ["Fit"] = (typeof(PlayerAdjustedFit), () => null),
         ["Reweight"] = (typeof(ReweightSettings), () => null),
