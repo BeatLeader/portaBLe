@@ -5,6 +5,11 @@
       "Name": "New tags",
       "FileName": "db-20261216182229-3287.db",
       "Description": "Retrained tagging model, with the manual tags"
+    },
+    {
+      "Name": "Dump 2026-12-19",
+      "FileName": "db-20261219230715-2516.db",
+      "Description": "Fresh BeatLeader dump of 2026-12-19, rated, reweighted and rescored"
     }
   ]
 }
