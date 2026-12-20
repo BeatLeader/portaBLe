@@ -6,6 +6,33 @@ model comes from `beatsaber-replays-ai-2`.
 The goal is ratings that never need scores at rating time. Scores, replays and fail attempts are used offline, to fit and
 validate constants. The one exception is the acc reweighter (below), the only tool that changes ratings from scores.
 
+## Acc AI longmapfix, Farmability off, rebalanced (dev-cleanup)
+
+- New Acc AI by LightAi: `model_sleep_bl_win32_alibi_final_longmapfix` (96 notes in, 32 predicted, ALiBi attention, gamma
+  deviance loss on 1 - acc). RatingAPI reproduces the training's validation predictions within 0.006% on average (558 maps;
+  maps shorter than a window too), so no windowing or padding mismatch.
+- `accaieval` now checks against each map's top 50 plays (the training target), in log(1 - acc) error by kind of map
+  (true acc, doubles, length, type) with paired bootstraps, and without Farmability too. Model alone vs the previous
+  model: true acc >= 99% 33.1 -> 25.1, under 150 notes 19.2 -> 15.7 (bias +7.2 -> +0.3), acc maps 18.3 -> 17.6, extreme
+  maps 24.4 -> 23.0 (% of the lost acc); worse: speed maps +0.6, 1500+ notes +0.2. The average over all maps hides it
+  (17.81 -> 17.75).
+- **Farmability off** (`Farmability.Enabled`): the model is trained on top replays, which are already grinded best runs,
+  so it counted grinding twice. As rated against the previous model: under 150 notes 24.4 -> 15.7, true acc >= 99% 29.0
+  -> 25.1, all maps 18.31 -> 17.75.
+- Grinding is left to the curve's nerfs, fitted on the worth by length: **`ShortStart` 300 s** (was 75),
+  `ShortMinMultiplier` 0.93, **`LowNoteStart` 450 notes** (was 115), `LowNoteRefMultiplier` / `LowNoteMinMultiplier`
+  0.93 (was 0.8031). Worth by length now within about 1% (40-100 s maps were +1.2..+2.0%, 300 s+ -1.3%), except maps under
+  40 s / 115 notes (-1.9 / -2.2% AR, were -7.3 / -6.2%).
+- **`HardMapSlope` 0.6** (was 1.24): the new model already predicts hard maps lower. Worth of the maps under the knee +0.11
+  -> -0.02%, top play 876 -> 829 (plain).
+- **`TechWeight` 4.0961** (was 5.7887), the balance tuner's: tech slope +0.015 -> 0.000. The other constants stay within
+  tolerance (OneSaber gap +0.012 AR, +0.011 in prod).
+- **`AccRating.Scale` 14.746** (was 14.8727): stars as before (mean 7.653, was 7.656). **`PpMultiplier` 1.0246** (was
+  1.0128): median player 599.2 plain / 595.8 AR (prod 599.2 / 595.9).
+- `db-20261220182018-9428.db` / `db-20261220182104-4273.db` (AR) against prod (`raw-baseline` / `db-20261219230715-2516`):
+  P75 worth RMS 0.0330 -> 0.0296 (AR 0.0224 -> 0.0175; under 5 stars 0.0432 -> 0.0317, 11+ 0.0181 -> 0.0152); top play
+  804 -> 839 (AR 806 -> 817), 800+ plays 2 (AR 4), 700+ 1297 -> 1326 (AR 1281 -> 1316).
+
 ## Parity model without NJS, notes grouped by time (dev-cleanup)
 
 - The swings of a map no longer change with its NJS. `NoteGrouping` groups notes by the seconds between them (0.07 s along
