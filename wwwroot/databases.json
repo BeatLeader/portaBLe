@@ -7,16 +7,6 @@
       "Description": "Fresh BeatLeader dump of 2026-12-19, rated, reweighted and rescored"
     },
     {
-      "Name": "Acc AI win 32",
-      "FileName": "db-20261220050208-2526.db",
-      "Description": "Dump 2026-12-19 with the retrained Acc AI model_sleep_bl_win_32 (12 / 8 / 12 window): predicted acc, acc ratings and curves only, Analyzer kept. Reweighted and rescored"
-    },
-    {
-      "Name": "Acc AI win 96",
-      "FileName": "db-20261220051513-5678.db",
-      "Description": "Dump 2026-12-19 with the retrained Acc AI model_sleep_bl_win_96 (32 / 32 / 32 window): predicted acc, acc ratings and curves only, Analyzer kept. Reweighted and rescored"
-    },
-    {
       "Name": "Acc AI longmapfix",
       "FileName": "db-20261220182018-9428.db",
       "Description": "Dump 2026-12-19 with the Acc AI model_sleep_bl_win32_alibi_final_longmapfix (96 / 32 window, ALiBi, gamma deviance), without Farmability. Rebalanced: acc scale 14.746, tech weight 4.0961, hard map slope 0.6, low note / short map nerfs to 450 notes / 300 s, PpMultiplier 1.0246. Not reweighted."
