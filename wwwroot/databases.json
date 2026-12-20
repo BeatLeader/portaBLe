@@ -2,14 +2,19 @@
   "MainDB": -1,
   "Databases": [
     {
-      "Name": "New tags",
-      "FileName": "db-20261216182229-3287.db",
-      "Description": "Retrained tagging model, with the manual tags"
-    },
-    {
       "Name": "Dump 2026-12-19",
       "FileName": "db-20261219230715-2516.db",
       "Description": "Fresh BeatLeader dump of 2026-12-19, rated, reweighted and rescored"
+    },
+    {
+      "Name": "Acc AI win 32",
+      "FileName": "db-20261220050208-2526.db",
+      "Description": "Dump 2026-12-19 with the retrained Acc AI model_sleep_bl_win_32 (12 / 8 / 12 window): predicted acc, acc ratings and curves only, Analyzer kept. Reweighted and rescored"
+    },
+    {
+      "Name": "Acc AI win 96",
+      "FileName": "db-20261220051513-5678.db",
+      "Description": "Dump 2026-12-19 with the retrained Acc AI model_sleep_bl_win_96 (32 / 32 / 32 window): predicted acc, acc ratings and curves only, Analyzer kept. Reweighted and rescored"
     }
   ]
 }

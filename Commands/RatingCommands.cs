@@ -11,6 +11,7 @@ public static class RatingCommands
     {
         new("pipeline", new[] { Argument.Database }, "Rates every map again, reweights acc, rescores and runs the balance tuner", Pipeline) { ChangesDatabase = true },
         new("rerate", new[] { Argument.Database }, "Rates every map again, without acc multipliers, and rescores", Rerate) { ChangesDatabase = true },
+        new("reaccai", new[] { Argument.Database }, "Runs the Acc AI again on every map, keeping the Analyzer's pass, tech and statistics, without acc multipliers, and rescores", RerateAccAi) { ChangesDatabase = true },
         new("accreweight", new[] { Argument.Database, Argument.Flag("rescore", "Rescores after it, or the scores keep their old pp") }, "Runs the acc reweighter (docs/acc-reweighter.md), and rescores if asked", Reweight) { ChangesDatabase = true },
         new("rescore", new[] { Argument.Database }, "Updates stars, scores, players and leaderboards, after a pp formula change", Rescore) { ChangesDatabase = true },
         new("recurve", new[] { Argument.Database }, "Builds the acc curves again, after a change to them, and rescores", Recurve) { ChangesDatabase = true },
@@ -28,6 +29,12 @@ public static class RatingCommands
     {
         using var db = await args.OpenDatabase();
         await RatingPipeline.Run(db, CommandArguments.WebRoot, reweight: false);
+    }
+
+    private static async Task RerateAccAi(CommandArguments args)
+    {
+        using var db = await args.OpenDatabase();
+        await RatingPipeline.RunAccAi(db);
     }
 
     private static async Task Reweight(CommandArguments args)

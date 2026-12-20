@@ -15,6 +15,13 @@ public static class RatingPipeline
         await Rescore(dbContext);
     }
 
+    // Runs the Acc AI again on every map (after replacing its model), keeping the Analyzer's stored values, then rescores
+    public static async Task RunAccAi(AppContext dbContext)
+    {
+        await RatingsRefresh.Rerate(dbContext, keepAccReweight: false, accAiOnly: true);
+        await Rescore(dbContext);
+    }
+
     // Updates everything computed from the ratings, curves and pp formula: stars, scores, players, leaderboards, statistics
     public static async Task Rescore(AppContext dbContext)
     {

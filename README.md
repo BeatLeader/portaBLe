@@ -66,7 +66,8 @@ dotnet run -c Release -- accreweight wwwroot/test.db rescore
 
 | Change | Commands |
 |---|---|
-| Analyzer, Acc AI | `rerate`, then `accreweight rescore` |
+| Analyzer | `rerate`, then `accreweight rescore` |
+| Acc AI only | `reaccai`, then `accreweight rescore` |
 | Acc rating | `reacc`, then `accreweight rescore` |
 | Acc curves | `recurve` |
 | pp formula | `rescore` |
@@ -92,6 +93,7 @@ These change the database. Times are for the 4,000 ranked maps and 4.4 million s
 | Command | What it does |
 |---|---|
 | `rerate [db]` | Rates every map again with the Analyzer and the Acc AI, then rescores. Clears the acc reweighter's multipliers. About 10 minutes: every map is rated without modifier and with each speed modifier. |
+| `reaccai [db]` | Runs the Acc AI again on every map and stores only what follows from it (predicted acc, acc ratings, curves, stars), keeping the Analyzer's pass, tech and statistics, then rescores. For a new `model_sleep_bl.onnx`. Clears the acc reweighter's multipliers. About 10 minutes. |
 | `accreweight [db] [rescore]` | Runs the [acc reweighter](docs/acc-reweighter.md): scales the maps' acc ratings so they're worth about the same to players. Report in `wwwroot/acc-reweight.json`. Add `rescore`, or the scores keep their old pp. |
 | `rescore [db]` | Stars, score pp, players' pp and ranks, leaderboard data, styles, statistics and the Top Scores cache, from the ratings as they are. About 2 minutes, which the other commands that rescore take too. |
 | `recurve [db]` | Builds every map's acc curve again, then rescores. Analyzes the maps again (the curve depends on their sliders). About 3 minutes. |
