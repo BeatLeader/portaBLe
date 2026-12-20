@@ -170,6 +170,7 @@ These don't change the database, and write to `wwwroot/`.
 | `paritysample [db]` | Picks maps to check the parity on (`parity-sample.txt`), for `BLReplaysPrepare parity` of `beatsaber-replays-ai-2` to read replays of |
 | `paritycheck [db] [Parity=dp]` | Compares the Analyzer's parity, resets and swing directions with what top players do (`parity-check.json`, `parity-swings.json.gz`). Reads the replay data in `../beatsaber-replays-ai-2/parity2`. `Parity=dp` checks the older predictor instead of the model. |
 | `songreceval [db] [players] [set] [seed] [first plays]` | Hides players' latest scores and measures how well the [song recommendations](docs/song-recommendations.md) find them. 50 players, set `default` and seed 7 by default. With *first plays*, simulates new players who only have that many. |
+| `accaieval <db> <other db ...>` | Compares the Acc AI of databases with the same scores: each map's difficulty is fitted from the scores alone (player skill + map difficulty, for all players and the top 1000), and each database's predicted acc is checked against it, by kind of map and speed modifier, with paired bootstrap intervals against the first database. Also the size of the acc reweighter's multipliers. `accai-eval.txt`, and `accai-eval.csv` per map. About 15 seconds. |
 | `songrecbench [db] [players]` | Times the song recommendations, for 10 players by default |
 
 ### Settings

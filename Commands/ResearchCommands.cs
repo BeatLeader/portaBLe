@@ -22,6 +22,7 @@ public static class ResearchCommands
             Argument.Value("seed") with { Default = "7" },
             Argument.Value("first plays", "Simulates new players who only have this many"),
         }, "Evaluates the song recommendations on plays hidden from them", EvaluateRecommendations),
+        new("accaieval", new[] { Argument.Database with { Required = true }, Argument.Value("other dbs", "The databases to compare it with, with the same scores") with { Many = true } }, "Compares the Acc AI of databases: their predicted acc against the acc players get, and the acc reweighter's multipliers", EvaluateAccAi),
         new("songrecbench", new[] { Argument.Database, Argument.Value("players") with { Default = "10" } }, "Times the song recommendations", BenchmarkRecommendations),
     };
 
@@ -56,6 +57,9 @@ public static class ResearchCommands
         int? firstPlays = args.At(3) is string plays ? int.Parse(plays) : null;
         await RecommendationEvaluation.Run(db, args.IntAt(0, 50), args.At(1) ?? "default", args.IntAt(2, 7), firstPlays);
     }
+
+    private static Task EvaluateAccAi(CommandArguments args) =>
+        AccAiEvaluation.Run(CommandArguments.WebRoot, new[] { args.DatabasePath }.Concat(args.Others.Select(Path.GetFullPath)).ToList());
 
     private static Task BenchmarkRecommendations(CommandArguments args) =>
         RecommendationBenchmark.Run(() => Databases.Create($"Data Source={args.DatabasePath};Mode=ReadOnly;"), args.IntAt(0, 10));
