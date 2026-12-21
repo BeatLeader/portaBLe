@@ -20,6 +20,26 @@
       "Name": "Low star fix AR",
       "FileName": "db-20261221001804-4011.db",
       "Description": "Acc AI longmapfix + ebpm with the low star fix: VeryLowStarCurvePower 1.08 -> 1.0, a very low note nerf (x0.85 at 20 notes, under 50), PpMultiplier 1.0219. Acc reweighted and rescored."
+    },
+    {
+      "Name": "Easy top",
+      "FileName": "db-20261221020000-7201.db",
+      "Description": "Low star fix with the easy top curve: acc curve raised above 99.3% on maps predicted 99%+ (CurveSettings.EasyTopBonus 0.282), Quiet Water Easy 100% = 600pp. Not reweighted."
+    },
+    {
+      "Name": "Easy top AR",
+      "FileName": "db-20261221020100-7202.db",
+      "Description": "Low star fix with the easy top curve: acc curve raised above 99.3% on maps predicted 99%+ (CurveSettings.EasyTopBonus 0.282), Quiet Water Easy 100% = 600pp. Acc reweighted and rescored."
+    },
+    {
+      "Name": "Easy top v2",
+      "FileName": "db-20261221030000-7301.db",
+      "Description": "Easy top reworked: the big bonus above 99.3% only on tiny maps (full to 25 notes, 30% from 60), and up to +6% just above the predicted acc on ~3-4.5 star maps (CurveSettings.EasyLift). Quiet Water Easy 100% = 600pp. Not reweighted."
+    },
+    {
+      "Name": "Easy top v2 AR",
+      "FileName": "db-20261221030100-7302.db",
+      "Description": "Easy top reworked: the big bonus above 99.3% only on tiny maps (full to 25 notes, 30% from 60), and up to +6% just above the predicted acc on ~3-4.5 star maps (CurveSettings.EasyLift). Quiet Water Easy 100% = 600pp. Acc reweighted and rescored."
     }
   ]
 }

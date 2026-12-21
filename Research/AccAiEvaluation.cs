@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using portaBLe.DB;
-using RatingAPI.AccAi;
 using System.Globalization;
 using System.Text;
 
@@ -11,7 +10,7 @@ namespace portaBLe.Research;
 //
 // Errors are in log(1 - acc), the lost accuracy: a 0.05% miss at 99.5% is 10% of the lost acc, the same as a 0.5% miss at
 // 95%. Linear acc errors make the high acc maps look like noise; this is the metric the Acc AI is trained and checked with.
-// Each model gets one offset over all the maps (its predicted acc is a best run, not the average of a top 50), so a kind of
+// Each model gets one offset over all the maps (its predicted acc isn't the average of a top 50), so a kind of
 // map's bias is how much it's over or underweighted compared to the others. Every map counts once.
 //
 // The averages over all maps hide what changes: a new model that fixes acc and extreme maps and leaves the rest alone has
@@ -19,7 +18,6 @@ namespace portaBLe.Research;
 public static class AccAiEvaluation
 {
     public const string CsvFile = "accai-eval.csv";
-    private const string NoFarm = "@nofarm";
 
     // The Acc AI's training target: the average of a map's top 50 replays
     private const int TopScores = 50;
@@ -38,8 +36,7 @@ public static class AccAiEvaluation
 
     private record ScoreRow(string PlayerId, string LeaderboardId, float Accuracy, string? Modifiers);
     private record MapInfo(string Id, string Name, string Difficulty, string Mode, string? Type, float Pass, int Notes, float Multi);
-    // Predicted: the stored predicted acc, a best run after Farmability. Run: the model's own, Farmability undone.
-    private record Model(string Name, Dictionary<string, double> Predicted, Dictionary<string, double> Run, Dictionary<string, double> LogReweight);
+    private record Model(string Name, Dictionary<string, double> Predicted, Dictionary<string, double> LogReweight);
 
     // A map of the evaluation: the average acc of its top 50, and how strong its top 50's players are
     private record Target(string Id, double Acc, double Strength);
@@ -59,11 +56,8 @@ public static class AccAiEvaluation
         }
 
         var models = new List<Model>();
-        foreach (var given in databases)
+        foreach (var path in databases)
         {
-            // file.db@nofarm: rated with Farmability.Enabled=false, its predicted acc is already the model's own
-            bool farmed = !given.EndsWith(NoFarm);
-            string path = farmed ? given : given[..^NoFarm.Length];
             using var db = await Databases.OpenReadOnlyAsync(path);
             int count = await db.Scores.CountAsync();
             if (count != scores.Count)
@@ -71,12 +65,10 @@ public static class AccAiEvaluation
                 Console.WriteLine($"Warning: {Path.GetFileName(path)} has {count} scores, {Path.GetFileName(databases[0])} {scores.Count}: not the same scores");
             }
             var leaderboards = await db.Leaderboards.AsNoTracking()
-                .Select(l => new { l.Id, l.PredictedAcc, l.AccReweight, l.NoteCount, l.NoteSpan }).ToListAsync();
+                .Select(l => new { l.Id, l.PredictedAcc, l.AccReweight, l.NoteCount }).ToListAsync();
             var predicted = leaderboards.Where(l => l.PredictedAcc > 0 && l.NoteCount > 0).ToList();
-            models.Add(new Model(Path.GetFileNameWithoutExtension(path) + (farmed ? "" : " nofarm"),
+            models.Add(new Model(Path.GetFileNameWithoutExtension(path),
                 predicted.ToDictionary(l => l.Id, l => (double)l.PredictedAcc),
-                // As AccPredictor.Predict: seconds per attempt = the notes' span + 4 + 2
-                predicted.ToDictionary(l => l.Id, l => farmed ? Farmability.RunAcc(l.PredictedAcc, l.NoteCount, l.NoteSpan + 6.0) : l.PredictedAcc),
                 leaderboards.Where(l => l.AccReweight > 0).ToDictionary(l => l.Id, l => Math.Log(l.AccReweight))));
         }
 
@@ -90,8 +82,7 @@ public static class AccAiEvaluation
             + $"{TopScores} players, {underperformed} underperformed (their top {TopScores}'s players the weakest {UnderperformedShare:P0}).");
         report.AppendLine("Error = ln(1 - predicted) - ln(1 - top 50), x100: % of the lost acc. Less each model's offset over all the maps.");
         report.AppendLine("Bias > 0: the model expects more lost acc than players have (acc overweighted), < 0: less (underweighted).");
-        Report(report, "As rated: the stored predicted acc, with Farmability (what the stars use)", targets, maps, models, m => m.Predicted);
-        Report(report, "The model only: Farmability undone (what the Acc AI is trained on)", targets, maps, models, m => m.Run);
+        Report(report, targets, maps, models);
         ReportReweight(report, targets, maps, models);
         Console.Write(report.ToString());
 
@@ -182,10 +173,9 @@ public static class AccAiEvaluation
         ("acc >= 99% and notes < 300", (m, t) => t.Acc >= 0.99 && m.Notes < 300),
     };
 
-    private static void Report(StringBuilder report, string title, List<Target> targets, Dictionary<string, MapInfo> maps, List<Model> models,
-        Func<Model, Dictionary<string, double>> predictions)
+    private static void Report(StringBuilder report, List<Target> targets, Dictionary<string, MapInfo> maps, List<Model> models)
     {
-        var predicted = models.Select(predictions).ToList();
+        var predicted = models.Select(m => m.Predicted).ToList();
         // The maps every model predicts
         var used = targets.Where(t => predicted.All(p => p.ContainsKey(t.Id))).ToList();
         // Each model's error of each map, ln(1 - predicted) - ln(1 - top 50), less the model's offset over all the maps
@@ -194,9 +184,9 @@ public static class AccAiEvaluation
         var errors = raw.Select((e, m) => e.Select(x => x - offsets[m]).ToArray()).ToArray();
 
         report.AppendLine();
-        report.AppendLine($"==== {title}, {used.Count} maps");
+        report.AppendLine($"==== Predicted acc, {used.Count} maps");
         Row(report, "", models.Select(m => m.Name));
-        Row(report, "  offset (predicted best run vs top 50)", offsets.Select(o => Signed(o * 100)));
+        Row(report, "  offset (predicted vs top 50)", offsets.Select(o => Signed(o * 100)));
         Row(report, "  slope ln lost top 50 / ln lost predicted", predicted.Select(p => Format(Slope(used.Select(t => LogLost(p[t.Id])).ToArray(), used.Select(t => LogLost(t.Acc)).ToArray()), "0.000")));
         Row(report, "  Spearman", predicted.Select(p => Format(Spearman(used.Select(t => p[t.Id]).ToArray(), used.Select(t => t.Acc).ToArray()), "0.0000")));
         report.AppendLine();
@@ -297,7 +287,7 @@ public static class AccAiEvaluation
     {
         var csv = new StringBuilder();
         csv.AppendLine($"id,name,difficulty,mode,type,pass,notes,multi_swing_share,top{TopScores}_acc,top{TopScores}_strength"
-            + string.Concat(models.Select(m => $",predicted_{m.Name}")) + string.Concat(models.Select(m => $",run_{m.Name}")) + string.Concat(models.Select(m => $",reweight_{m.Name}")));
+            + string.Concat(models.Select(m => $",predicted_{m.Name}")) + string.Concat(models.Select(m => $",reweight_{m.Name}")));
         string Quote(string text) => "\"" + text.Replace("\"", "\"\"") + "\"";
         string Number(double value) => double.IsNaN(value) ? "" : value.ToString("0.#####", CultureInfo.InvariantCulture);
         foreach (var t in targets)
@@ -305,7 +295,6 @@ public static class AccAiEvaluation
             var map = maps[t.Id];
             csv.Append($"{t.Id},{Quote(map.Name)},{map.Difficulty},{map.Mode},{map.Type},{Number(map.Pass)},{map.Notes},{Number(map.Multi)},{Number(t.Acc)},{Number(t.Strength)}");
             foreach (var model in models) csv.Append(',').Append(model.Predicted.TryGetValue(t.Id, out double p) ? Number(p) : "");
-            foreach (var model in models) csv.Append(',').Append(model.Run.TryGetValue(t.Id, out double r) ? Number(r) : "");
             foreach (var model in models) csv.Append(',').Append(model.LogReweight.TryGetValue(t.Id, out double r) ? Number(Math.Exp(r)) : "");
             csv.AppendLine();
         }

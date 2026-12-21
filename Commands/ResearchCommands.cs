@@ -22,7 +22,7 @@ public static class ResearchCommands
             Argument.Value("seed") with { Default = "7" },
             Argument.Value("first plays", "Simulates new players who only have this many"),
         }, "Evaluates the song recommendations on plays hidden from them", EvaluateRecommendations),
-        new("accaieval", new[] { Argument.Database with { Required = true }, Argument.Value("other dbs", "The databases to compare it with, with the same scores. file.db@nofarm: rated with Farmability.Enabled=false") with { Many = true } }, "Compares the Acc AI of databases: their predicted acc against the acc players get, and the acc reweighter's multipliers", EvaluateAccAi),
+        new("accaieval", new[] { Argument.Database with { Required = true }, Argument.Value("other dbs", "The databases to compare it with, with the same scores.") with { Many = true } }, "Compares the Acc AI of databases: their predicted acc against the acc players get, and the acc reweighter's multipliers", EvaluateAccAi),
         new("accaicheck", new[]
         {
             Argument.Database,

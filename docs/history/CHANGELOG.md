@@ -6,6 +6,47 @@ model comes from `beatsaber-replays-ai-2`.
 The goal is ratings that never need scores at rating time. Scores, replays and fail attempts are used offline, to fit and
 validate constants. The one exception is the acc reweighter (below), the only tool that changes ratings from scores.
 
+## Unused settings removed (dev-cleanup)
+
+- Removed the settings that no longer did anything, with their code: `VeryLowStarCurvePower` / `Start` / `End` (1.0, as the low star
+  power), `TechAccExponent` (0) and its formula sweep, `MidStarTopAccAbove` (0), `CurveSettings.MaxC` (no row reaches it) and
+  `Farmability` (off since the longmapfix Acc AI). The Curve Explorer lost their fields.
+- `accaieval` lost `@nofarm` and its "model only" section: the stored predicted acc is the model's own. On databases rated with
+  Farmability (before longmapfix) it now compares their predicted acc as rated.
+- Same results: a recurve gives identical curves, stars, scores and players, and `ppat` the same file.
+
+## Easy top v2: 2.5-3 star spikes, 3-4 star dip (dev-cleanup)
+
+- The easy top below made a few 2.5-3 star maps stand out (Magnetism 700, let you 690, Burn 682 pp). It makes up for the low note
+  nerfs, which only the tiniest maps have in full: now full to 25 notes, falling to 30% of it from 60 (`EasyTopFullNotes`,
+  `EasyTopOtherNotes`, `EasyTopOtherShare`). Best nomod play under 3 stars 700 -> 647, Quiet Water Easy 100% still 600.
+- The dip at 3-4 stars came from `VeryLowStarCurvePower` 1.08 -> 1.0 (the low star fix): the 99th percentile nomod play of the top
+  1000 at 3.25-4 stars went from 629-656 to 573-605 pp (prod 614-640), with 5+ stars nearly unchanged.
+- **`CurveSettings.EasyLift` 0.06** (new): the curve up to 6% higher from the predicted acc to 0.25 points above it, for 99.1-99.4%
+  predicted acc, fading out by 98.7% and 99.65%. It stops growing there: a lower `C` at 99.25% closed the dip too, but maps whose best
+  score is far above the prediction became spikes (Can We Fix It 715 pp).
+- 99th percentile by stars (AR), 2.5-3 / 3-3.25 / 3.25-3.5 / 3.5-3.75 / 3.75-4 / 4-4.5 / 4.5-5 / 5-5.5: 603 / 579 / 584 / 608 / 607 / 618 / 619 / 644
+  -> 573 / 579 / 606 / 637 / 636 / 641 / 630 / 644.
+- `db-20261221030000-7301.db` / `db-20261221030100-7302.db` (AR) against `-7201` / `-7202` (AR): ranks 1000-20000 with a #1 under 4 stars
+  89 -> 86 AR (67 -> 68 plain), 700+ plays 1232 -> 1252, best play under 4 stars 700 -> 724 (Deja Vu, FS), P75 worth RMS 0.0169 AR and
+  0.0290 plain, top play and `PpMultiplier` the same.
+
+## Easy top: 99.5%+ on the easiest maps (dev-cleanup)
+
+- After the low star fix, top players' best scores on the easiest maps paid little: Quiet Water Easy 100% 468 pp, and 99.8% only 27%
+  over 99.3%. Ranks 2500+ almost never pass 99.5% on under 3.3 star maps (0-0.8% of their scores; ranks 1-500 7-16%), so
+  that's where the curve can rise without bringing the mid rank outliers back.
+- **`CurveSettings.EasyTop*`** (new): the curve x (1 + 0.282 x ((acc - 99.3%) / 0.7%)^1.5) above 99.3%, full from 99.5% predicted
+  acc, none under 99%. Stars and acc ratings don't move. Quiet Water Easy: 99.3% 341 (same), 99.5% 378 -> 394, 99.7% 414 -> 465,
+  99.8% 433 -> 506, 99.9% 451 -> 551, 100% 468 -> 600.
+- Tried first: only a lower `C` in the 99.5% row of the table. It reaches 600 too, but lifts 99.3-99.5%: ranks 1000-20000 with a #1
+  under 4 stars 82 -> ~108 (simulated, AR), against ~90.
+- Recurve of `db-20261221001721-6898` (plain), then the acc reweighter, against `-6898` / `db-20261221001804-4011` (AR): ranks
+  1000-20000 with a #1 under 4 stars 82 -> 89 AR (62 -> 67 plain; 194 before the low star fix), ranks 101-999 4 -> 10 AR. Scores 10%
+  above level under 3.3 stars: ranks 2501-10000 0.23% both, ranks 1001-2500 0.04 -> 0.29%. Top 100's 99th percentile play under
+  3.3 stars 546 -> 591. Best play under 4 stars 679 -> 700 (Magnetism 99.84%). P75 worth RMS 0.0169 AR and 0.0290 plain, both the same,
+  and so are the median player and top play: `PpMultiplier` stays.
+
 ## Low star outliers for mid ranks (dev-cleanup)
 
 - Under 3.3 stars, a few Easy maps grinded to 99%+ had become the best plays of players ranked 1000-20000, far above their

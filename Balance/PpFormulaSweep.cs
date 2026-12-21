@@ -122,12 +122,5 @@ public static class PpFormulaSweep
             Get = f => f.PassOffset, Set = (f, v) => f.PassOffset = v,
             Values = new[] { 10.0, 20, 25, 30, 35, 40, 50 },
         },
-        new Knob
-        {
-            Name = nameof(PpFormula.TechAccExponent),
-            Explanation = "Tech pp is multiplied by e^(x*acc). Higher = tech pp depends more on accuracy.",
-            Get = f => f.TechAccExponent, Set = (f, v) => f.TechAccExponent = v,
-            Values = new[] { 2.9, 3.2, 3.35, 3.5, 3.65, 3.8, 4.1 },
-        },
     };
 }

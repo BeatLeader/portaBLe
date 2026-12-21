@@ -170,7 +170,7 @@ These don't change the database, and write to `wwwroot/`.
 | `paritysample [db]` | Picks maps to check the parity on (`parity-sample.txt`), for `BLReplaysPrepare parity` of `beatsaber-replays-ai-2` to read replays of |
 | `paritycheck [db] [Parity=dp]` | Compares the Analyzer's parity, resets and swing directions with what top players do (`parity-check.json`, `parity-swings.json.gz`). Reads the replay data in `../beatsaber-replays-ai-2/parity2`. `Parity=dp` checks the older predictor instead of the model. |
 | `songreceval [db] [players] [set] [seed] [first plays]` | Hides players' latest scores and measures how well the [song recommendations](docs/song-recommendations.md) find them. 50 players, set `default` and seed 7 by default. With *first plays*, simulates new players who only have that many. |
-| `accaieval <db> <other db ...>` | Compares the Acc AI of databases with the same scores against each map's top 50 plays (the Acc AI's training target, underperformed maps left out), in log(1 - acc) error by kind of map (true acc, doubles, length, type), with paired bootstrap intervals against the first database. As rated and without Farmability. Also the acc reweighter's multipliers by kind of map. `file.db@nofarm`: rated with `Farmability.Enabled=false`. `accai-eval.txt`, and `accai-eval.csv` per map. |
+| `accaieval <db> <other db ...>` | Compares the Acc AI of databases with the same scores against each map's top 50 plays (the Acc AI's training target, underperformed maps left out), in log(1 - acc) error by kind of map (true acc, doubles, length, type), with paired bootstrap intervals against the first database. Also the acc reweighter's multipliers by kind of map. `accai-eval.txt`, and `accai-eval.csv` per map. |
 | `accaicheck [db] <csv> [max notes] [maps]` | Runs the Acc AI through RatingAPI on the maps of a training's `predictions_val_*.csv` and compares, to catch a windowing or input mismatch. `ACCAI_MODEL=<path.onnx>` runs another model than the embedded one (any command). |
 | `songrecbench [db] [players]` | Times the song recommendations, for 10 players by default |
 
@@ -185,7 +185,6 @@ unknown name is an error.
 | `Curve` | `RatingAPI/Curves/CurveSettings.cs` | `Curve.ShortMinMultiplier=0.8` |
 | `Acc` | `RatingAPI/Ratings/AccRating.cs` | `Acc.HardMapSlope=0.8` |
 | `Speed` | `RatingAPI/Ratings/SpeedBlend.cs` | `Speed.MidStars=5.4` |
-| `Farmability` | `RatingAPI/AccAi/Farmability.cs`: off by default | `Farmability.Enabled=true` (needs `reaccai` or `rerate`) |
 | `Reweight` | `Balance/Reweighting/ReweightSettings.cs` | `Reweight.Applied=0.5` |
 | `Worth` | `Balance/WorthMeasure.cs` | `Worth.Quantile=0.9` |
 | `Fit` | `Balance/PlayerAdjustedFit.cs` | `Fit.PeriodDays=365` |

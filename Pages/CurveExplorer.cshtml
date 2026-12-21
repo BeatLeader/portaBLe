@@ -130,20 +130,6 @@
     </div>
 </details>
 
-<details class="ce-corr" data-switch="useVeryLow">
-    <summary>
-        <span class="form-check form-switch d-inline-block mb-0"><input class="form-check-input" type="checkbox" id="useVeryLow" onchange="switched(this)" /></span>
-        <b>Very low star power</b> <span class="ce-sum" id="sumVeryLow"></span>
-    </summary>
-    <div class="ce-corr-body">
-        <label>power <input type="number" id="powVeryLow" step="0.01" oninput="draw()" /></label>
-        <label>from <input type="number" id="powVeryStart" step="0.5" oninput="draw()" /></label>
-        <label>to <input type="number" id="powVeryEnd" step="0.5" oninput="draw()" /> stars</label>
-        <div class="ce-hint">the acc curve power under the low star ramp: this power up to "from", then linearly to the low star power
-            at "to" (PpFormula.VeryLowStarCurvePower / Start / End). Without the acc curve power on, it ramps to 1.</div>
-    </div>
-</details>
-
 <details class="ce-corr" data-switch="useMidStar">
     <summary>
         <span class="form-check form-switch d-inline-block mb-0"><input class="form-check-input" type="checkbox" id="useMidStar" onchange="switched(this)" /></span>
@@ -159,11 +145,10 @@
         </div>
         <div class="ce-corr-line">
             <label>from predicted &minus; <input type="number" id="midBelow" step="0.1" min="0" oninput="draw()" />%</label>
-            <label>full at predicted + <input type="number" id="midAbove" step="0.1" min="0" oninput="draw()" />%</label>
         </div>
         <div class="ce-hint">acc pp (the curve, after the acc curve power) &times; (1 + bonus &times; stars weight &times; acc ramp): the stars
             weight eases (smoothstep) from 0 at "from" to 1 at "full", stays 1 to "to" and eases to 0 at "out at"; the acc ramp
-            eases from 0 at the predicted acc &minus; below to 1 at the predicted acc + above, and stays 1 up to 100%
+            eases from 0 at the predicted acc &minus; below to 1 at the predicted acc, and stays 1 up to 100%
             (PpFormula.MidStarTopMultiplier). Not in the stars (read at 96% without it).</div>
     </div>
 </details>
@@ -295,10 +280,9 @@
             topKnee: () => corr.accTopKnee, topSlope: () => corr.accTopSlope, topShare: () => 0.4,
             powHigh: () => corr.accCurvePower, powLow: () => corr.lowStarCurvePower,
             powStart: () => corr.lowStarCurveStart, powEnd: () => corr.lowStarCurveEnd,
-            powVeryLow: () => corr.veryLowStarCurvePower, powVeryStart: () => corr.veryLowStarCurveStart, powVeryEnd: () => corr.veryLowStarCurveEnd,
             midBonus: () => corr.midStarTopBonus, midStart: () => corr.midStarTopStart, midFull: () => corr.midStarTopFull,
             midFullEnd: () => corr.midStarTopFullEnd, midEnd: () => corr.midStarTopEnd,
-            midBelow: () => corr.midStarTopAccBelow, midAbove: () => corr.midStarTopAccAbove,
+            midBelow: () => corr.midStarTopAccBelow,
             noteCount: () => corr.lowNoteRefNotes, noteStart: () => corr.lowNoteStart, noteRefMult: () => corr.lowNoteRefMultiplier,
             noteRefNotes: () => corr.lowNoteRefNotes, noteMinMult: () => corr.lowNoteMinMultiplier,
             noteSpan: () => corr.shortRefSpan, shortStart: () => corr.shortStart, shortRefMult: () => corr.shortRefMultiplier,
@@ -326,24 +310,17 @@
         document.querySelectorAll('.ce-corr summary input').forEach(i => i.addEventListener('click', ev => ev.stopPropagation()));
 
         // PpFormula.CurvePowerAt
-        function curvePowerAt(stars, high, low, start, end, veryLow, veryStart, veryEnd) {
-            if (veryLow !== low && stars < veryEnd) {
-                if (stars <= veryStart) return veryLow;
-                return veryLow + (low - veryLow) * (stars - veryStart) / (veryEnd - veryStart);
-            }
+        function curvePowerAt(stars, high, low, start, end) {
             if (low === high || !(stars < end)) return high;
             if (stars <= start) return low;
             return low + (high - low) * (stars - start) / (end - start);
         }
-        // Acc curve power off: 1 (the very low star power then ramps to 1). Very low star power off: no very low part.
+        // Off: 1
         function power() {
-            const usePower = checked('usePower');
-            const high = usePower ? num('powHigh') : 1, low = usePower ? num('powLow') : 1;
-            const veryLow = checked('useVeryLow') ? num('powVeryLow') : low;
-            if (!starsSet()) return 1;
-            return curvePowerAt(stars(), high, low, num('powStart'), num('powEnd'), veryLow, num('powVeryStart'), num('powVeryEnd'));
+            if (!powerOn()) return 1;
+            return curvePowerAt(stars(), num('powHigh'), num('powLow'), num('powStart'), num('powEnd'));
         }
-        function powerOn() { return (checked('usePower') || checked('useVeryLow')) && starsSet(); }
+        function powerOn() { return checked('usePower') && starsSet(); }
 
         // PpFormula.MidStarTopMultiplier: its stars weight (MidStarTopBump) and the multiplier at an accuracy x (%) on a map
         // predicted at p (%)
@@ -356,7 +333,7 @@
         function midStarMultiplier(x, p, bump) {
             const below = num('midBelow'), from = p - below;
             if (bump === 0 || !(x > from)) return 1;
-            return 1 + num('midBonus') * bump * ease((x - from) / (below + num('midAbove')));
+            return 1 + num('midBonus') * bump * ease((x - from) / below);
         }
         function midStarOn() { return checked('useMidStar') && starsSet(); }
 
@@ -429,13 +406,10 @@
                 : 'none at 99.95%+ predicted');
             const noStars = 'set the map stars (next to the chart) to apply it';
             set('sumPower', !starsSet() ? noStars : `power ${fmt(power(), 3)} at ${fmt(stars(), 1)} stars` + (on('usePower') ? '' : ' (off: 1)'));
-            set('sumVeryLow', !starsSet() ? noStars : stars() >= num('powVeryEnd')
-                ? `no effect at ${fmt(stars(), 1)} stars (under ${fmt(num('powVeryEnd'), 1)} only)`
-                : `power ${fmt(power(), 3)} at ${fmt(stars(), 1)} stars`);
             const bump = starsSet() ? midStarBump(stars()) : 0;
             set('sumMidStar', !starsSet() ? noStars : bump === 0
                 ? `no effect at ${fmt(stars(), 1)} stars (${fmt(num('midStart'), 2)} to ${fmt(num('midEnd'), 2)} only)`
-                : `&times;${fmt(1 + num('midBonus') * bump, 3)} on acc pp at ${fmt(stars(), 1)} stars, from ${fmt(cur.predicted - num('midBelow'), 2)}%, full from ${fmt(cur.predicted + num('midAbove'), 2)}%`);
+                : `&times;${fmt(1 + num('midBonus') * bump, 3)} on acc pp at ${fmt(stars(), 1)} stars, from ${fmt(cur.predicted - num('midBelow'), 2)}%, full from ${fmt(cur.predicted, 2)}%`);
             set('sumNotes', `&times;${fmt(noteMultiplier(), 3)} (${fmt(num('noteCount'), 0)} notes &times;${fmt(noteFactor(), 3)}, ${fmt(num('noteSpan'), 0)} s &times;${fmt(shortFactor(), 3)})`);
             set('sumTop', `&times;${fmt(num('topSlope'), 2)} above ${fmt(topKnee(cur.predicted), 2)}%`);
             document.querySelectorAll('.ce-corr').forEach(box => box.classList.toggle('ce-on', checked(box.dataset.switch)));
@@ -552,7 +526,7 @@
             const cmpPoints = cmp ? corrected(cmp, 'compareStars') : null;
             document.getElementById('compareStarsBox').style.display = cmp ? '' : 'none';
             // The star-based corrections switched on while a curve's stars aren't set
-            const starBased = ['usePower', 'useVeryLow'].filter(checked);
+            const starBased = ['usePower'].filter(checked);
             const missing = [];
             for (const [id, label] of cmp ? [['mapStars', 'this map'], ['compareStars', 'the compared map']] : [['mapStars', 'this map']]) {
                 const empty = isNaN(parseFloat(document.getElementById(id).value));
@@ -560,7 +534,7 @@
                 if (empty && starBased.length) missing.push(label);
             }
             document.getElementById('starsWarning').textContent = missing.length
-                ? `Set the stars of ${missing.join(' and ')}: the acc curve power and very low star power don't apply without them.` : '';
+                ? `Set the stars of ${missing.join(' and ')}: the acc curve power doesn't apply without them.` : '';
             const anyCorrection = !checked('usePerMap') || ['useTilt', 'useTop', 'useNotes'].some(checked) || (starsSet() && starBased.length > 0);
 
             const mode = document.getElementById('yMode').value;
