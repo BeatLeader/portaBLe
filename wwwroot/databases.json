@@ -13,12 +13,12 @@
     },
     {
       "Name": "Low star fix",
-      "FileName": "db-20261221010000-7101.db",
+      "FileName": "db-20261221001721-6898.db",
       "Description": "Acc AI longmapfix + ebpm with the low star fix: VeryLowStarCurvePower 1.08 -> 1.0, a very low note nerf (x0.85 at 20 notes, under 50), PpMultiplier 1.0219. Not reweighted."
     },
     {
       "Name": "Low star fix AR",
-      "FileName": "db-20261221010100-7102.db",
+      "FileName": "db-20261221001804-4011.db",
       "Description": "Acc AI longmapfix + ebpm with the low star fix: VeryLowStarCurvePower 1.08 -> 1.0, a very low note nerf (x0.85 at 20 notes, under 50), PpMultiplier 1.0219. Acc reweighted and rescored."
     }
   ]
