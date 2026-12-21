@@ -6,6 +6,29 @@ model comes from `beatsaber-replays-ai-2`.
 The goal is ratings that never need scores at rating time. Scores, replays and fail attempts are used offline, to fit and
 validate constants. The one exception is the acc reweighter (below), the only tool that changes ratings from scores.
 
+## Low star outliers for mid ranks (dev-cleanup)
+
+- Under 3.3 stars, a few Easy maps grinded to 99%+ had become the best plays of players ranked 1000-20000, far above their
+  others: 194 of them had a #1 under 4 stars (prod 124), 37 pp median gap to their #2 (Quiet Water Easy: 51 of them). The
+  check: the share of scores more than 10% above the player's own 10th best. For ranks 2500-10000 under 3 stars it was
+  1.14% (prod 0.41%, 4-10 stars 0.16%). Typical low star scores are fine (90th percentile 0.75-0.87 of the 10th best), so
+  worth, which follows the same players' usual efforts, can't see it.
+- Two groups. Under 30 notes (Quiet Water, RTX 20000, Naughty little demon, ANOTHER HIM): 10 -> 95 such players once Farmability
+  was off, Quiet Water 2.08 -> 2.49 stars. 100-300 note ~3 star Easy maps (Burn, Magnetism, Crying for Rain): already in prod.
+- **`VeryLowStarCurvePower` 1.08 -> 1.0.** About +9% at 99.3% on these maps, and worth was better without it (under 5 stars
+  0.0316 -> 0.0290 AR).
+- **Very low note nerf** (`CurveSettings.VeryLowNoteStart` 50, `VeryLowNoteRefMultiplier` 0.85 at 20 notes,
+  `VeryLowNoteMinMultiplier` 0.8), on top of the low note nerf. Lowering the low note nerf itself to 0.8 fixed the tiny maps
+  but lowered every map up to 450 notes (worth under 5 stars 0.0316 -> 0.0369). This one touches 15 maps. The acc reweighter
+  leaves them alone (under 115 notes), so it doesn't undo it. x0.75 / 0.7 put them under prod (Quiet Water 100% 421 pp).
+- **`PpMultiplier` 1.0219** (was 1.0246): median player 595.6 AR (599.1 plain).
+- `db-20261221010000-7101.db` / `db-20261221010100-7102.db` (AR) against `db-20261220205413-1478` / `db-20261220205458-4292`
+  (AR): ranks 1000-20000 with a #1 under 4 stars 194 -> 82 AR (165 -> 62 plain), their #1 to #2 gap median 22.4 -> 10.5 and
+  p90 67 -> 42; the share of scores 10% above level under 3 stars 1.14 -> 0.24% (prod 0.41%). Quiet Water Easy 2.49 -> 2.17
+  stars, best play 604 -> 470 (prod 497), the #1 of 51 -> 1. The top 100's best play under 4 stars 567 -> 501 (prod 523).
+  P75 worth RMS 0.0175 -> 0.0169 AR (0.0295 -> 0.0290 plain), top play 814 -> 812, 800+ plays 4, 700+ 1366 -> 1230 (prod 1281).
+  bobthezealot (76561198365210023): 671 / 603 -> 546 / 538.
+
 ## High ebpm correction, acc shortfall check (dev-cleanup)
 
 - **Acc shortfall check** in `balancetune` (console and Balance Tuning page). Worth compares each map with maps of its stars, so it

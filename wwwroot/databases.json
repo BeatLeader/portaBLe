@@ -7,19 +7,19 @@
       "Description": "Fresh BeatLeader dump of 2026-12-19, rated, reweighted and rescored"
     },
     {
-      "Name": "Acc AI longmapfix AR",
-      "FileName": "db-20261220182104-4273.db",
-      "Description": "Dump 2026-12-19 with the Acc AI model_sleep_bl_win32_alibi_final_longmapfix (96 / 32 window, ALiBi, gamma deviance), without Farmability. Rebalanced: acc scale 14.746, tech weight 4.0961, hard map slope 0.6, low note / short map nerfs to 450 notes / 300 s, PpMultiplier 1.0246. Acc reweighted and rescored."
-    },
-    {
-      "Name": "Acc AI longmapfix + ebpm",
-      "FileName": "db-20261220205413-1478.db",
-      "Description": "Acc AI longmapfix with the high ebpm correction (AccRating.HighEbpmSlope 0.00331: effective acc -0.33 points per 100 peak ebpm above 350, nomod only), via reacc. Not reweighted."
-    },
-    {
       "Name": "Acc AI longmapfix + ebpm AR",
       "FileName": "db-20261220205458-4292.db",
       "Description": "Acc AI longmapfix with the high ebpm correction (AccRating.HighEbpmSlope 0.00331: effective acc -0.33 points per 100 peak ebpm above 350, nomod only), via reacc. Acc reweighted and rescored."
+    },
+    {
+      "Name": "Low star fix",
+      "FileName": "db-20261221010000-7101.db",
+      "Description": "Acc AI longmapfix + ebpm with the low star fix: VeryLowStarCurvePower 1.08 -> 1.0, a very low note nerf (x0.85 at 20 notes, under 50), PpMultiplier 1.0219. Not reweighted."
+    },
+    {
+      "Name": "Low star fix AR",
+      "FileName": "db-20261221010100-7102.db",
+      "Description": "Acc AI longmapfix + ebpm with the low star fix: VeryLowStarCurvePower 1.08 -> 1.0, a very low note nerf (x0.85 at 20 notes, under 50), PpMultiplier 1.0219. Acc reweighted and rescored."
     }
   ]
 }
