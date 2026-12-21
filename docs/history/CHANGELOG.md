@@ -6,6 +6,17 @@ model comes from `beatsaber-replays-ai-2`.
 The goal is ratings that never need scores at rating time. Scores, replays and fail attempts are used offline, to fit and
 validate constants. The one exception is the acc reweighter (below), the only tool that changes ratings from scores.
 
+## Easy top v3: tiny maps harder than Quiet Water (dev-cleanup)
+
+- The full easy top bonus of the tiny maps now needs a very high predicted acc too: full from 99.65%, falling to the other maps' 30%
+  at 99.48% (`EasyTopTinyFullAcc`, `EasyTopTinyMinAcc`). It makes up for Quiet Water Easy's (99.66%) nerf. ANOTHER HIM, Start
+  menu and Naughty little demon Easy (99.4-99.5%) got nearly all of it on higher acc ratings.
+- Best plays: Start menu 644 -> 587, Naughty little demon 647 -> 586, ANOTHER HIM 623 -> 566, Sleeping With Roses 605 -> 562, Gas Mask
+  627 -> 610. At 100% they pay 611-627, still above Quiet Water Easy (600, unchanged). SF there pays a bit less than nomod (551 against
+  556 at 99.91%), as intended.
+- `db-20261221030056-4280.db` / `db-20261221030141-6067.db` (AR) against `-7301` / `-7302`: 3+ stars, worth, player pp and the top play
+  the same. Ranks 1000-20000 with a #1 under 4 stars 86 AR, 68 plain, both the same.
+
 ## Unused settings removed (dev-cleanup)
 
 - Removed the settings that no longer did anything, with their code: `VeryLowStarCurvePower` / `Start` / `End` (1.0, as the low star
