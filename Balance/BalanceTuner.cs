@@ -19,6 +19,9 @@ public static class BalanceTuner
     // of its range for a negligible gain
     public static double TargetTolerance { get; set; } = 0.01;
     public static double MinResponse { get; set; } = 0.01;
+    // TechWeight balances the average of the tech slopes fit on each rank band's players (BalanceMetrics.TechSlopeByRank)
+    // instead of the overall one, which players ranked lower dominate. Costs 4 more worth fits per candidate.
+    public static bool TechByRank { get; set; } = true;
 
     private const int MinOneSaberMaps = 10;   // under: the OneSaber nerf isn't tuned
 
@@ -126,9 +129,9 @@ public static class BalanceTuner
         new Knob
         {
             Name = nameof(RatingConstants.TechWeight),
-            TargetLabel = "Worth change per +10% tech pp share",
+            TargetLabel = "Worth change per +10% tech pp share (average of rank bands)",
             Get = c => c.TechWeight, Set = (c, v) => c.TechWeight = v,
-            Target = b => b.TechShareSlope,
+            Target = b => TechByRank ? b.TechShareSlopeRanked : b.TechShareSlope,
             Grid = (center, round) => Relative(center, round, 0.1),
         },
         new Knob

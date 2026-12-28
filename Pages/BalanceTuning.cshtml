@@ -80,6 +80,15 @@
             <tbody>
                 <tr><td>per +10% pass pp share</td><td class="text-end">@Signed(a.PassShareSlope)</td><td class="text-end">@Signed(b.PassShareSlope)</td></tr>
                 <tr><td>per +10% tech pp share</td><td class="text-end">@Signed(a.TechShareSlope)</td><td class="text-end">@Signed(b.TechShareSlope)</td></tr>
+                @if (b.TechShareSlopeByRank.Count > 0)
+                {
+                    <tr><td>per +10% tech pp share, average of rank bands</td><td class="text-end">@Signed(a.TechShareSlopeRanked)</td><td class="text-end">@Signed(b.TechShareSlopeRanked)</td></tr>
+                    @foreach (var band in b.TechShareSlopeByRank)
+                    {
+                        var ar = a.TechShareSlopeByRank.FirstOrDefault(x => x.Ranks == band.Ranks);
+                        <tr><td class="ps-4 text-muted">ranks @band.Ranks (@band.Maps maps)</td><td class="text-end">@(ar == null ? "" : Signed(ar.Slope))</td><td class="text-end">@Signed(band.Slope)</td></tr>
+                    }
+                }
                 <tr><td>per +10% acc pp share</td><td class="text-end">@Signed(a.AccShareSlope)</td><td class="text-end">@Signed(b.AccShareSlope)</td></tr>
                 <tr><td>per +1 point of predicted acc</td><td class="text-end">@Signed(a.PredictedAccSlope)</td><td class="text-end">@Signed(b.PredictedAccSlope)</td></tr>
                 <tr><td>Easiest-acc 20% minus hardest-acc 20% (predicted acc)</td><td class="text-end">@Signed(a.PredictedAccGap)</td><td class="text-end">@Signed(b.PredictedAccGap)</td></tr>

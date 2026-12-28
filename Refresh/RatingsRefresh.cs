@@ -134,9 +134,10 @@ public static class RatingsRefresh
         foreach (var lb in leaderboards)
         {
             lb.AccReweight = 0;
-            // The high ebpm correction is for nomod only
+            // The high ebpm and high tech corrections are for nomod only
             float Rate(MapRatings r, bool nomod) =>
-                (float)AccRating.Rate(r.PredictedAcc, r.PassRating, r.TechRating, lb.HitDistance, lb.HardSwingRatio, nomod ? lb.PeakEbpm : 0);
+                (float)AccRating.Rate(r.PredictedAcc, r.PassRating, r.TechRating, lb.HitDistance, lb.HardSwingRatio, nomod ? lb.PeakEbpm : 0,
+                    nomod ? r.TechRating : 0);
             lb.AccRating = Rate(RatingMath.NomodRatings(lb), true);
             if (lb.ModifiersRating is ModifiersRating mod)
             {

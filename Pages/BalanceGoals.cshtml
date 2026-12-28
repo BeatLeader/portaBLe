@@ -1,0 +1,276 @@
+@page
+@using portaBLe.Balance
+@using Microsoft.AspNetCore.Html
+@model BalanceGoalsModel
+@{
+    ViewData["Title"] = "Balance Goals";
+    var r1 = Model.Report1;
+    var r2 = Model.Report2;
+
+    // A value of the first database, the second's under it with the change. relative: the change in %, else in the value's unit
+    IHtmlContent Cell(double? a, double? b, string format, bool relative = false, string suffix = "")
+    {
+        string Show(double? v) => v is double x && double.IsFinite(x) ? x.ToString(format) + suffix : "–";
+        if (r2 == null || Model.Database1 == Model.Database2) return new HtmlString(Show(a));
+        string change = "";
+        if (a is double x1 && b is double x2 && double.IsFinite(x1) && double.IsFinite(x2))
+        {
+            double d = relative ? (x1 != 0 ? (x2 / x1 - 1) * 100 : 0) : x2 - x1;
+            change = relative ? $" ({d:+0.0;-0.0;0}%)" : $" ({d.ToString("+" + format + ";-" + format + ";0")})";
+        }
+        return new HtmlString($"{Show(a)}<br><small class=\"text-muted\">{Show(b)}{change}</small>");
+    }
+
+    // Against a reference (the same stars' maps, all maps): red outside the tolerance, in %
+    IHtmlContent Gap(double? value, double? reference, double tolerance = 2)
+    {
+        if (value is not double v || reference is not double r || !double.IsFinite(v) || !double.IsFinite(r) || r == 0) return new HtmlString("");
+        double d = (v / r - 1) * 100;
+        string css = Math.Abs(d) > tolerance ? "text-danger fw-bold" : "text-success";
+        return new HtmlString($"<span class=\"{css}\">{d:+0.0;-0.0;0}%</span>");
+    }
+
+    IHtmlContent Gaps(double? a, double? ra, double? b, double? rb, double tolerance = 2)
+    {
+        if (r2 == null || Model.Database1 == Model.Database2) return Gap(a, ra, tolerance);
+        return new HtmlString($"{Gap(a, ra, tolerance)}<br><small>{Gap(b, rb, tolerance)}</small>");
+    }
+
+    // The mean ceiling of the 6-13 star ranges: the flat line the others are compared with
+    double? Pick(BalanceGoals.LevelCell? c, bool p90) => p90 ? c?.P90 : c?.Median;
+
+    double? Flat(BalanceGoals.Report? r) => r?.StarCeilings.Where(s => int.TryParse(s.Band.Split('-')[0], out int low) && low >= 6 && low < 13)
+        .Select(s => s.TopSpecialists).DefaultIfEmpty(double.NaN).Average();
+}
+
+<h2>Balance Goals</h2>
+
+<p class="text-muted">
+    Checks of the balance goals that worth can't see, from each database's scores (<code>docs/balance-goals.md</code>). Worth compares a
+    map with maps of its own stars, at the 75th percentile of all its players: it can't see a whole star range or kind of map paying
+    less, nor one accuracy level. Kinds of maps come from the ratings and the scores' pp, not from the tags or the players' styles.
+    In each cell: Database 1, and under it Database 2 with the change.
+</p>
+
+<form method="get" class="mb-4">
+    <div class="row mb-3">
+        <div class="col-md-5">
+            <label for="db1" class="form-label">Database 1:</label>
+            <select name="db1" id="db1" class="form-control" onchange="this.form.submit()">
+                @foreach (var db in Model.AllDatabases)
+                {
+                    <option value="@db.FileName" selected="@(Model.Database1 == db.FileName)">@db.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-5">
+            <label for="db2" class="form-label">Database 2:</label>
+            <select name="db2" id="db2" class="form-control" onchange="this.form.submit()">
+                @foreach (var db in Model.AllDatabases)
+                {
+                    <option value="@db.FileName" selected="@(Model.Database2 == db.FileName)">@db.Name</option>
+                }
+            </select>
+        </div>
+    </div>
+</form>
+
+@foreach (var (name, report) in new[] { (Model.Name1, r1), (Model.Name2, r2) })
+{
+    if (report == null)
+    {
+        <div class="alert alert-warning">@name has no balance goals yet: run <code>goals</code> on it (or <code>rescore</code>).</div>
+    }
+}
+
+@if (r1 != null)
+{
+    <p class="small text-muted">
+        Database 1: @r1.Maps maps, @r1.Scores.ToString("N0") scores, computed @(r1.Computed.ToString("yyyy-MM-dd HH:mm")) UTC.
+        @if (r2 != null)
+        {
+            <span>Database 2: @r2.Maps maps, @r2.Scores.ToString("N0") scores, computed @(r2.Computed.ToString("yyyy-MM-dd HH:mm")) UTC.</span>
+        }
+    </p>
+
+    <h3 class="mt-4">1. Every map is worth something to someone</h3>
+    <p class="text-muted small">
+        How many players have the map among their @BalanceGoals.TopPlays best plays. Near their level: players whose @BalanceGoals.TopPlays best
+        plays have median stars within @BalanceGoals.NearLevelStars of the map's, so that a map isn't counted as useful only because it's in
+        the top of players far below it.
+    </p>
+    <table class="table table-sm table-bordered">
+        <thead>
+            <tr><th>Stars</th><th>Maps</th><th>In nobody's top @BalanceGoals.TopPlays</th><th>In fewer than 5 players' top @BalanceGoals.TopPlays</th>
+                <th>Median players with it in their top @BalanceGoals.TopPlays</th><th>In nobody's top @BalanceGoals.TopPlays near their level</th>
+                <th>Median players near their level</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var a in r1.MapUse)
+            {
+                var b = r2?.MapUse?.FirstOrDefault(x => x.Band == a.Band);
+                <tr class="@(a.Band == "All" ? "fw-bold" : "")">
+                    <td>@a.Band</td>
+                    <td>@Cell(a.Maps, b?.Maps, "0")</td>
+                    <td>@Cell(a.InNobodysTop20, b?.InNobodysTop20, "0")</td>
+                    <td>@Cell(a.InFewerThan5Top20, b?.InFewerThan5Top20, "0")</td>
+                    <td>@Cell(a.MedianTop20, b?.MedianTop20, "0")</td>
+                    <td>@Cell(a.NobodyNearLevel, b?.NobodyNearLevel, "0")</td>
+                    <td>@Cell(a.MedianNearLevel, b?.MedianNearLevel, "0")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <div class="mb-3">
+        <h6>The least used maps: the fewest players near their level with it in their top @BalanceGoals.TopPlays</h6>
+        <div class="row mt-2">
+            @foreach (var (name, db, report) in new[] { (Model.Name1, Model.Database1, r1), (Model.Name2, Model.Database2, r2) })
+            {
+                if (report == null || (report == r2 && Model.Database1 == Model.Database2)) continue;
+                <div class="col-lg-6">
+                    <h6>@name</h6>
+                    <table class="table table-sm">
+                        <thead><tr><th>Map</th><th>Stars</th><th>Top @BalanceGoals.TopPlays</th><th>Near their level</th></tr></thead>
+                        <tbody>
+                            @foreach (var m in report.LeastUsed)
+                            {
+                                <tr>
+                                    <td><a asp-page="/Leaderboard" asp-route-id="@m.Id" asp-route-db="@db">@m.Name</a>
+                                        <span class="text-muted small">@(m.Difficulty == "ExpertPlus" ? "Expert+" : m.Difficulty)</span></td>
+                                    <td>@m.Stars.ToString("0.00")</td><td>@m.Top20</td><td>@m.NearLevelTop20</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
+    <h3 class="mt-4">2. Progression: pp rises with the stars a player plays</h3>
+    <p class="text-muted small">
+        Players with @BalanceGoals.ProgressionMinScores+ scores: the rank correlation of the stars and the pp over all their scores
+        (unweighted), and the straight line's pp per star. Above 0.5, pp clearly rises with the stars; under 0.2, it barely does.
+    </p>
+    <table class="table table-sm table-bordered">
+        <thead><tr><th>Ranks</th><th>Players</th><th>Median correlation</th><th>Correlation above 0.5</th><th>Under 0.2 (flat)</th><th>Median pp per star</th></tr></thead>
+        <tbody>
+            @foreach (var a in r1.Progression)
+            {
+                var b = r2?.Progression?.FirstOrDefault(x => x.Ranks == a.Ranks);
+                <tr>
+                    <td>@a.Ranks</td>
+                    <td>@Cell(a.Players, b?.Players, "0")</td>
+                    <td>@Cell(a.MedianCorrelation, b?.MedianCorrelation, "0.00")</td>
+                    <td>@Cell(a.ShareAbove05 * 100, b?.ShareAbove05 * 100, "0.0", suffix: "%")</td>
+                    <td>@Cell(a.ShareBelow02 * 100, b?.ShareBelow02 * 100, "0.0", suffix: "%")</td>
+                    <td>@Cell(a.MedianPpPerStar, b?.MedianPpPerStar, "0.0")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <h3 class="mt-4">3. The same realistic ceiling at every star range</h3>
+    <p class="text-muted small">
+        By star range: the mean of the @BalanceGoals.TopPlays best plays, and the specialists: each player's mean of their
+        @BalanceGoals.StarCeilingPlays best plays in the range, for the best @BalanceGoals.TopPlayers of them and the 100th. The goal is a flat
+        line from 4 stars on. The gap is to the mean of the 6-13 star ranges.
+    </p>
+    double? flat1 = Flat(r1);
+    double? flat2 = Flat(r2);
+    <table class="table table-sm table-bordered">
+        <thead><tr><th>Stars</th><th>Maps</th><th>Mean of the @BalanceGoals.TopPlays best plays</th><th>Specialists</th>
+            <th>Best @BalanceGoals.TopPlayers specialists</th><th>Against 6-13 stars</th><th>100th specialist</th></tr></thead>
+        <tbody>
+            @foreach (var a in r1.StarCeilings)
+            {
+                var b = r2?.StarCeilings?.FirstOrDefault(x => x.Band == a.Band);
+                bool enough = a.Specialists >= BalanceGoals.TopPlayers;
+                <tr>
+                    <td>@a.Band</td>
+                    <td>@Cell(a.Maps, b?.Maps, "0")</td>
+                    <td>@Cell(a.Best20Plays, b?.Best20Plays, "0", relative: true)</td>
+                    <td>@Cell(a.Specialists, b?.Specialists, "0")</td>
+                    <td>@(enough ? Cell(a.TopSpecialists, b?.TopSpecialists, "0", relative: true) : new HtmlString("–"))</td>
+                    <td>@(enough ? Gaps(a.TopSpecialists, flat1, b?.TopSpecialists, flat2, 3) : new HtmlString(""))</td>
+                    <td>@Cell(a.Specialist100, b?.Specialist100, "0", relative: true)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <h3 class="mt-4">3. The same realistic ceiling for every kind of map</h3>
+    <p class="text-muted small">
+        @BalanceGoals.KindMinStars+ star maps; each kind is the top @((BalanceGoals.KindShare * 100).ToString("0"))% of them by its rule (a map can
+        be of several kinds), from the median of their nomod scores' pp parts. Specialists: each player's mean of their
+        @BalanceGoals.CeilingPlays best plays on the kind, for the best @BalanceGoals.TopPlayers and the 100th. A kind with fewer maps leaves less to
+        choose from, and the ceiling depends on the stars, so it's compared with as many random @BalanceGoals.KindMinStars+ star maps of the same
+        stars (half star by half star, mean of @BalanceGoals.SameCountDraws draws). Red: more than 2% off.
+    </p>
+    <table class="table table-sm table-bordered">
+        <thead><tr><th>Kind</th><th>Rule</th><th>Maps</th><th>Best @BalanceGoals.TopPlayers specialists</th><th>Same stars maps</th><th>Gap</th>
+            <th>100th specialist</th><th>Same stars maps</th><th>Gap</th></tr></thead>
+        <tbody>
+            @foreach (var a in r1.KindCeilings)
+            {
+                var b = r2?.KindCeilings?.FirstOrDefault(x => x.Kind == a.Kind);
+                <tr>
+                    <td>@a.Kind</td><td class="small text-muted">@a.Rule</td>
+                    <td>@Cell(a.Maps, b?.Maps, "0")</td>
+                    <td>@Cell(a.TopSpecialists, b?.TopSpecialists, "0", relative: true)</td>
+                    <td>@Cell(a.SameCountTop, b?.SameCountTop, "0", relative: true)</td>
+                    <td>@Gaps(a.TopSpecialists, a.SameCountTop, b?.TopSpecialists, b?.SameCountTop)</td>
+                    <td>@Cell(a.Specialist100, b?.Specialist100, "0", relative: true)</td>
+                    <td>@Cell(a.SameCount100, b?.SameCount100, "0", relative: true)</td>
+                    <td>@Gaps(a.Specialist100, a.SameCount100, b?.Specialist100, b?.SameCount100)</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <h3 class="mt-4">pp against the player's own level, by accuracy</h3>
+    <p class="text-muted small">
+        Nomod plays on @BalanceGoals.LevelMinStars+ star maps by players ranked 1 to @BalanceGoals.LevelMaxRank.ToString("N0"): the play's pp over the
+        player's own @(BalanceGoals.LevelPlay)th best. The 90th percentile is what their better efforts pay. Each kind (as above) is compared with
+        all @BalanceGoals.KindMinStars+ star maps at the same accuracy, red more than 2% off: a kind of map that pays its players less than their
+        other maps at some accuracy only.
+    </p>
+    var kinds = r1.Levels.Select(l => l.Kind).Distinct().ToList();
+    var bands = r1.Levels.Select(l => l.Accuracy).Distinct().ToList();
+    string allKind = kinds.Last();
+    @foreach (var (title, p90) in new[] { ("90th percentile", true), ("Median", false) })
+    {
+        <h6>@title</h6>
+        <table class="table table-sm table-bordered">
+            <thead>
+                <tr>
+                    <th>Kind</th>
+                    @foreach (var band in bands)
+                    {
+                        <th>@band</th>
+                        <th class="small">gap</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var kind in kinds)
+                {
+                    <tr class="@(kind == allKind ? "fw-bold" : "")">
+                        <td>@kind</td>
+                        @foreach (var band in bands)
+                        {
+                            var a = r1.Levels?.FirstOrDefault(l => l.Kind == kind && l.Accuracy == band);
+                            var b = r2?.Levels?.FirstOrDefault(l => l.Kind == kind && l.Accuracy == band);
+                            var ra = r1.Levels?.FirstOrDefault(l => l.Kind == allKind && l.Accuracy == band);
+                            var rb = r2?.Levels?.FirstOrDefault(l => l.Kind == allKind && l.Accuracy == band);
+                            bool enough = a?.Scores >= 1000;
+                            <td title="@(a?.Scores.ToString("N0")) scores">@(enough ? Cell(Pick(a, p90), Pick(b, p90), "0.000") : new HtmlString("–"))</td>
+                            <td>@(enough && kind != allKind ? Gaps(Pick(a, p90), Pick(ra, p90), Pick(b, p90), Pick(rb, p90)) : new HtmlString(""))</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}

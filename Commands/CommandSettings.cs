@@ -20,6 +20,7 @@ public static class CommandSettings
         ["Pp"] = (typeof(PpFormula), () => PpFormula.Current),
         ["Curve"] = (typeof(CurveSettings), () => CurveSettings.Current),
         ["Acc"] = (typeof(AccRating), () => null),
+        ["Tech"] = (typeof(TechRating), () => null),
         ["Speed"] = (typeof(SpeedBlend), () => null),
         ["Worth"] = (typeof(WorthMeasure), () => null),
         ["Fit"] = (typeof(PlayerAdjustedFit), () => null),

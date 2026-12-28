@@ -110,7 +110,7 @@ public static class BalanceMetrics
             for (int i = top.Count - ShortfallTop; i < top.Count; i++) mean += top[i];
             mean /= ShortfallTop;
             double effective = RatingAPI.Ratings.AccRating.EffectiveAcc(lb.PredictedAcc, lb.PassRating, lb.HitDistance, lb.PeakEbpm,
-                constants.EbpmSlope);
+                constants.EbpmSlope, lb.TechRating);
             values.Add((m, (mean - effective) * 100));
         }
 
@@ -293,8 +293,35 @@ public static class BalanceMetrics
         return 1 - 6 * sum / (n * ((double)n * n - 1));
     }
 
+    // Rank bands of the per-band tech slope: first and last rank
+    public static readonly (int First, int Last)[] TechRankBands = [(1, 100), (101, 1000), (1001, 10000), (10001, int.MaxValue)];
+
+    // The tech share slope with worth fit on each rank band's players alone (see BalanceStats.TechShareSlopeByRank)
+    public static List<RankTechSlope> TechSlopeByRank(ScoreSet data, Evaluation e)
+    {
+        var shares = PpShares.Of(data).Select(s => s ?? default).ToArray();
+        var result = new List<RankTechSlope>();
+        foreach (var (first, last) in TechRankBands)
+        {
+            var players = Enumerable.Range(0, data.PlayerCount).Select(p => e.PlayerRank[p] >= first && e.PlayerRank[p] <= last).ToArray();
+            if (!players.Any(x => x)) continue;
+            var worth = WorthMeasure.OfMaps(data, e, out _, players);
+            var used = Enumerable.Range(0, data.Maps.Length).Where(m => worth[m] != null && data.Maps[m].Leaderboard.PredictedAcc > 0).ToList();
+            if (used.Count < 20) continue;
+            result.Add(new RankTechSlope
+            {
+                Ranks = last == int.MaxValue ? $"{first}+" : $"{first}-{last}",
+                Maps = used.Count,
+                Slope = Statistics.RegressionSlope(used.Select(m => shares[m].Tech * 10).ToList(), used.Select(m => worth[m]!.Value).ToList()),
+            });
+        }
+        return result;
+    }
+
     public static string Describe(BalanceStats b) =>
-        $"pass slope {Signed(b.PassShareSlope)}, tech slope {Signed(b.TechShareSlope)}, predicted acc gap {Signed(b.PredictedAccGap)}, " +
+        $"pass slope {Signed(b.PassShareSlope)}, tech slope {Signed(b.TechShareSlope)}" +
+        (b.TechShareSlopeByRank.Count > 0 ? $" (by rank {Signed(b.TechShareSlopeRanked)}: {string.Join(", ", b.TechShareSlopeByRank.Select(r => $"{r.Ranks} {Signed(r.Slope)}"))})" : "") +
+        $", predicted acc gap {Signed(b.PredictedAccGap)}, " +
         $"one saber gap {Signed(b.OneSaberGap)}, high ebpm gap {Signed(b.HighEbpmGap)} ({b.HighEbpmMaps} maps)";
 
     // With its sign, and none when it rounds to 0 (a negative value rounding to 0 printed "-+0.000")

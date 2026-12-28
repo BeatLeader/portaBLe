@@ -22,7 +22,8 @@ public static class RatingPipeline
         await Rescore(dbContext);
     }
 
-    // Updates everything computed from the ratings, curves and pp formula: stars, scores, players, leaderboards, statistics
+    // Updates everything computed from the ratings, curves and pp formula: stars, scores, players, leaderboards, statistics,
+    // balance goals
     public static async Task Rescore(AppContext dbContext)
     {
         await StarsRefresh.Run(dbContext);
@@ -30,6 +31,7 @@ public static class RatingPipeline
         await LeaderboardsRefresh.Run(dbContext);
         await PlayerStyles.StoreAsync(dbContext);
         await StatsRefresh.Run(dbContext);
+        await BalanceGoalsRefresh.Run(dbContext);
         await TopScoresCache.BuildAndSaveAsync(dbContext);
     }
 }

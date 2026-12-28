@@ -115,6 +115,11 @@ public class BalanceStats
     public double PassShareSlope { get; set; }
     public double AccShareSlope { get; set; }
     public double TechShareSlope { get; set; }
+    // The tech slope with worth fit on each rank band's players alone, and their average (the tuner's TechWeight target
+    // when BalanceTuner.TechByRank): the overall worth is a P75 that players ranked lower dominate, so a tech fix for the
+    // top players' shortfall can look like an overpay there
+    public List<RankTechSlope> TechShareSlopeByRank { get; set; } = new();
+    public double TechShareSlopeRanked { get; set; }
     public double PredictedAccSlope { get; set; }
     // Worth of the top 20% of maps minus the bottom 20%, by predicted acc / pass share / tech share (0 = balanced)
     public double PredictedAccGap { get; set; }
@@ -133,6 +138,13 @@ public class BalanceStats
     public double Top1000AccShare { get; set; }
     public double Top1000TechShare { get; set; }
     public List<MapTypeWorth> ByType { get; set; } = new();
+}
+
+public class RankTechSlope
+{
+    public string Ranks { get; set; } = "";
+    public int Maps { get; set; }
+    public double Slope { get; set; }
 }
 
 public class MapTypeWorth

@@ -17,9 +17,9 @@ public static class RatingsTransform
         {
             var original = source.Maps[i];
             var lb = original.Leaderboard;
-            // The high ebpm correction is for nomod only
+            // The high ebpm and high tech corrections are for nomod only
             (float Pass, float Tech, float Acc) Moved(float pass, float tech, float acc, float predictedAcc, bool nomod = false) =>
-                Transform(pass, tech, acc, predictedAcc, lb.HitDistance, lb.HardSwingRatio, nomod ? lb.PeakEbpm : 0, original.IsOneSaber, from, to);
+                Transform(pass, tech, acc, predictedAcc, lb.HitDistance, lb.HardSwingRatio, nomod ? lb.PeakEbpm : 0, nomod, original.IsOneSaber, from, to);
 
             var (pass, tech, acc) = Moved(lb.PassRating, lb.TechRating, lb.AccRating, lb.PredictedAcc, true);
             var copy = Copy(lb, pass, tech, acc);
@@ -36,7 +36,7 @@ public static class RatingsTransform
         return source.WithMaps(maps);
     }
 
-    private static (float Pass, float Tech, float Acc) Transform(float pass, float tech, float accRating, float predictedAcc, float hitDistance, float hardSwingRatio, double peakEbpm, bool oneSaber,
+    private static (float Pass, float Tech, float Acc) Transform(float pass, float tech, float accRating, float predictedAcc, float hitDistance, float hardSwingRatio, double peakEbpm, bool nomod, bool oneSaber,
         RatingConstants from, RatingConstants to)
     {
         double newPass = pass * (to.PassCalibration / from.PassCalibration);
@@ -45,11 +45,11 @@ public static class RatingsTransform
             newPass *= (1 - to.OneSaberNerf) / Math.Max(1e-6, 1 - from.OneSaberNerf);
         }
 
-        // The pass factor of the Analyzer's tech rating follows the new pass
+        // The pass factor of the Analyzer's tech rating follows the new pass (speed weighted tech has none)
         double newTech = tech;
         double oldFactor = Analyzed.TechPassFactor(pass);
         double newFactor = Analyzed.TechPassFactor(newPass);
-        if (oldFactor > 1e-6)
+        if (!Analyzer.BeatmapScanner.Algorithm.TechRating.SpeedWeighted && oldFactor > 1e-6)
         {
             newTech = tech * (newFactor / oldFactor);
         }
@@ -58,8 +58,8 @@ public static class RatingsTransform
         if (predictedAcc > 0)
         {
             // AccRating.Rate with its corrections, the high pass one at the new pass, the high ebpm one with each slope
-            double oldEffective = AccRating.EffectiveAcc(predictedAcc, pass, hitDistance, peakEbpm, from.EbpmSlope);
-            double newEffective = AccRating.EffectiveAcc(predictedAcc, newPass, hitDistance, peakEbpm, to.EbpmSlope);
+            double oldEffective = AccRating.EffectiveAcc(predictedAcc, pass, hitDistance, peakEbpm, from.EbpmSlope, nomod ? tech : 0);
+            double newEffective = AccRating.EffectiveAcc(predictedAcc, newPass, hitDistance, peakEbpm, to.EbpmSlope, nomod ? newTech : 0);
             double oldBase = from.AccScale / AccRating.CurveValue(predictedAcc, oldEffective + from.AccOffset)
                 * AccRating.HardSwingMultiplier(pass, hardSwingRatio);
             double newBase = to.AccScale / AccRating.CurveValue(predictedAcc, newEffective + to.AccOffset)
@@ -101,10 +101,17 @@ public static class RatingsTransform
         var data = Apply(source, from, to);
         var e = Evaluation.Of(data);
         var worth = WorthMeasure.OfMaps(data, e, out var bandMeans);
+        var balance = BalanceMetrics.Measure(data, e, worth);
+        if (BalanceTuner.TechByRank)
+        {
+            balance.TechShareSlopeByRank = BalanceMetrics.TechSlopeByRank(data, e);
+            balance.TechShareSlopeRanked = balance.TechShareSlopeByRank.Count > 0
+                ? balance.TechShareSlopeByRank.Average(r => r.Slope) : balance.TechShareSlope;
+        }
         return new BalancePoint
         {
             Constants = to.Clone(),
-            Balance = BalanceMetrics.Measure(data, e, worth),
+            Balance = balance,
             Summary = BalanceMetrics.Summarize(data, e, reference),
             Bands = BalanceMetrics.Bands(data, e, reference, bandMeans),
             Shortfall = BalanceMetrics.Shortfall(data, to),
