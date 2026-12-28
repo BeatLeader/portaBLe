@@ -2,7 +2,6 @@ using portaBLe.DB;
 using portaBLe.Refresh;
 using RatingAPI.Pp;
 using RatingAPI.Ratings;
-using Analyzed = beatleader_analyzer.BeatmapScanner.Data.Ratings;
 
 namespace portaBLe.Balance;
 
@@ -45,21 +44,15 @@ public static class RatingsTransform
             newPass *= (1 - to.OneSaberNerf) / Math.Max(1e-6, 1 - from.OneSaberNerf);
         }
 
-        // The pass factor of the Analyzer's tech rating follows the new pass (speed weighted tech has none)
+        // The Analyzer's tech rating doesn't depend on the pass
         double newTech = tech;
-        double oldFactor = Analyzed.TechPassFactor(pass);
-        double newFactor = Analyzed.TechPassFactor(newPass);
-        if (!Analyzer.BeatmapScanner.Algorithm.TechRating.SpeedWeighted && oldFactor > 1e-6)
-        {
-            newTech = tech * (newFactor / oldFactor);
-        }
 
         double newAcc = accRating;
         if (predictedAcc > 0)
         {
             // AccRating.Rate with its corrections, the high pass one at the new pass, the high ebpm one with each slope
-            double oldEffective = AccRating.EffectiveAcc(predictedAcc, pass, hitDistance, peakEbpm, from.EbpmSlope, nomod ? tech : 0);
-            double newEffective = AccRating.EffectiveAcc(predictedAcc, newPass, hitDistance, peakEbpm, to.EbpmSlope, nomod ? newTech : 0);
+            double oldEffective = AccRating.EffectiveAcc(predictedAcc, pass, hitDistance, peakEbpm, from.EbpmSlope, nomod ? tech : 0, null, oneSaber);
+            double newEffective = AccRating.EffectiveAcc(predictedAcc, newPass, hitDistance, peakEbpm, to.EbpmSlope, nomod ? newTech : 0, null, oneSaber);
             double oldBase = from.AccScale / AccRating.CurveValue(predictedAcc, oldEffective + from.AccOffset)
                 * AccRating.HardSwingMultiplier(pass, hardSwingRatio);
             double newBase = to.AccScale / AccRating.CurveValue(predictedAcc, newEffective + to.AccOffset)

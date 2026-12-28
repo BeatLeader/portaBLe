@@ -6,6 +6,62 @@ model comes from `beatsaber-replays-ai-2`.
 The goal is ratings that never need scores at rating time. Scores, replays and fail attempts are used offline, to fit and
 validate constants. The one exception is the acc reweighter (below), the only tool that changes ratings from scores.
 
+## Acc AI model_sleep_bl_new (dev-cleanup)
+
+- The built-in Acc AI (`RatingAPI/model_sleep_bl.onnx`) is now `model_sleep_bl_new.onnx`. The previous one is
+  `model_sleep_bl_win32_alibi_final_longmapfix.onnx`. `accaieval` against it, on the top 50 of 3,574 maps: error 17.75 -> 16.34
+  (paired [-1.62, -1.21]), slope 0.928 -> 0.993, Spearman 0.892 -> 0.907, better on every kind of map but those whose top 50
+  get 99%+ (39 maps, +7.3: it predicts them lower than players get).
+- It predicts the ends lower than the previous one: 99-99.5% maps by up to 0.3 points, under 96.5% by up to 0.4. The settings
+  fitted with the previous one paid too much there: mid rank players' best plays went back to 3 star Easy maps (ranks
+  1000-20000 with a #1 under 4 stars 68 -> 96) and 13-15 star BE plays reached 858pp (14 plays above 800 against 4).
+- `AccRating.EasyMap*` (new): the effective acc of the 98.8-99.62% predicted maps raised, by up to 0.17 points at 99.35%
+  (slope 0.3), none at Quiet Water Easy (99.60%). `HardMapSlope` 0.6 -> 0.15.
+- With speed weighted tech and the acc map top bonus, against Easy top v3 (plain / AR, `db-20261228055447-6002` /
+  `db-20261228055526-2119`): kinds' mean gap 1.78 / 2.15 -> 1.28 / 1.36 (tech-heavy -2.9% / -3.2% -> -0.6% / -0.7%), 6-13 star
+  ceiling 2.2% / 2.3% -> 1.3% / 2.1% off, nearly unused maps 35 / 21 -> 24 / 15, ranks 1000-20000 with a #1 under 4 stars
+  68 / 86 -> 65 / 83, Quiet Water Easy 600 -> 597. Worse: plays above 800pp 3 / 4 -> 8 / 9 (top play 837 / 812 -> 823 / 832,
+  13-15 star BE plays), progression above rank 20,000 0.477 / 0.436 -> 0.442 / 0.398, top 100 0.560 / 0.532 -> 0.494 / 0.470.
+- `AccRating.OneSaberAcc` 0.007 (new): the effective acc of OneSaber maps raised by 0.7 points. The new Acc AI predicts them 0.43
+  points lower (median of 74 maps), which fits their top 50, but those are weaker players: OneSaber plays paid well above the same
+  players' Standard plays (in the top 20,000's top 10s 1,648 -> 7,364, Wheels on the Bus Easy OneSaber 653 -> 774). With it:
+  OneSaber pp over the player's own 10th best median 0.771, 99th percentile 1.075 (previous Acc AI 0.775 / 1.064, Standard
+  0.805 / 1.052), in top 10s 1,937, Wheels on the Bus Easy OneSaber 585. New Acc AI databases with it: `db-20261228063438-3849` /
+  `db-20261228063530-7493` (AR), replacing `-6002` / `-2119`.
+- Tried: hard map slope 0.3 (9 plays above 800pp, top 100 progression 0.503); the easy map correction without its end (Quiet
+  Water Easy 555), from 98.5% (4-5 star ceiling -5.7% -> -7.9%).
+
+## Acc map top bonus (dev-cleanup)
+
+- Acc-heavy maps paid 4% less at the top than maps of the same stars (Balance Goals specialists' ceiling, -2.8% before speed
+  weighted tech, which took tech from these slower 6-7 star maps). `PpFormula.TopMultiplier`'s pass share part is now on: acc pp
+  of the plays near or above the predicted acc x (1 + 2 x (9% - pass share)), at most +8% (`TopPassShareSlope` 2,
+  `TopPassShareRange` 0.04). Only acc maps gain: `TopPassShareRangeAbove` (new) 0 leaves the pass maps' pp as it was.
+- It fades in from 6 to 7.5 stars (`TopStarStart`, `TopStarFull`, new), the map's nomod stars even for speed modifiers.
+- Against power 2 tech without it (`exp-p2base` / `exp-p2acc`): acc-heavy -4.0% -> -1.8% (100th -4.2% -> -2.1%), tech-heavy -1.8%
+  -> -1.7%, kinds' mean gap 1.82 -> 1.22, 6-13 star ceiling 2.7% -> 2.1% off. Progression 0.561 -> 0.554 (top 100 0.594 -> 0.569,
+  still above the pass factor tech's 0.559). Player pp within 0.1%. Plays above 750pp: 4-6 stars 1, 6-8 stars 21 -> 35 (max 797
+  -> 803).
+- Tried: two-sided (pass maps lose pp): top 100 progression 0.594 -> 0.38. No star fade or a fade from 5 stars: easy maps' plays
+  above 750pp 1 -> 20-26. Uncapped (+12%): single plays up to 80pp higher (Rocket Cider Normal 739 -> 816). Speed modifiers at
+  their own stars: Let Mom Sleep Hard SF 797 -> 842.
+
+## Speed weighted tech (dev-cleanup)
+
+- Each swing's tech is now weighted by its own speed, `(1 - e^(-swings per second / 8))^2`, instead of the whole map's pass
+  factor (`Ratings.TechPassFactor`, removed). A slow map with high tech no longer rates above a fast one with the same tech,
+  and a fast section without tech no longer raises the tech of the rest of the map. `TechRating.Scale` 6 -> 22 keeps the
+  level of the 6+ star maps (89th percentile 7.04 -> 7.05). Settings `Tech.Scale`, `Tech.SpeedReference`, `Tech.SpeedPower`.
+- The balance tuner no longer moves tech with pass (`RatingsTransform`).
+- Sweep with the tech level matched each time (`sweep-tech/`, `exp-sw-*`): reference 5-24 at power 1, powers 0.5-3 at 8,
+  power 2 at 5 and 16. Power 2 at 8 against the pass factor (`exp-st-base` / `exp-sw-default`): tech-heavy ceiling -3.0% ->
+  -1.8% (100th -4.0% -> -2.3%) against maps of the same stars, kinds' mean gap 1.84 -> 1.82, progression 0.543 -> 0.561 (better
+  at every rank but 20,000+, 0.476 -> 0.464), nearly unused maps 35 -> 30. Costs: acc-heavy -2.8% -> -4.0%, 6-13 star ceiling
+  2.2% -> 2.7% off (11-13 stars +8pp), 4-5 stars -5.6% -> -6.5%. Powers 2.5 and 3 do more of both and pass the 3% star limit.
+- Tech by stars: x0.68 under 6, x0.81 at 6-9, x1.12 above 9. Top plays: Meteoric Impact 671 -> 694, arm and a leg 585 -> 608,
+  Ashed Wings 608 -> 629; GET GET DOWN 610 -> 590 (tech 16.8 -> 8.7), Safety! Hard 538 -> 525.
+- An earlier test (`exp-speedtech2.5/4/8`) kept the scale at 6: tech fell up to 44%, which made it look worse than it is.
+
 ## Easy top v3: tiny maps harder than Quiet Water (dev-cleanup)
 
 - The full easy top bonus of the tiny maps now needs a very high predicted acc too: full from 99.65%, falling to the other maps' 30%

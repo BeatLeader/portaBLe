@@ -110,7 +110,7 @@ public static class BalanceMetrics
             for (int i = top.Count - ShortfallTop; i < top.Count; i++) mean += top[i];
             mean /= ShortfallTop;
             double effective = RatingAPI.Ratings.AccRating.EffectiveAcc(lb.PredictedAcc, lb.PassRating, lb.HitDistance, lb.PeakEbpm,
-                constants.EbpmSlope, lb.TechRating);
+                constants.EbpmSlope, lb.TechRating, null, data.Maps[m].IsOneSaber);
             values.Add((m, (mean - effective) * 100));
         }
 

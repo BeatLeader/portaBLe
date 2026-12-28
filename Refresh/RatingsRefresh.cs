@@ -137,7 +137,7 @@ public static class RatingsRefresh
             // The high ebpm and high tech corrections are for nomod only
             float Rate(MapRatings r, bool nomod) =>
                 (float)AccRating.Rate(r.PredictedAcc, r.PassRating, r.TechRating, lb.HitDistance, lb.HardSwingRatio, nomod ? lb.PeakEbpm : 0,
-                    nomod ? r.TechRating : 0);
+                    nomod ? r.TechRating : 0, RatingMath.IsOneSaber(lb.ModeName));
             lb.AccRating = Rate(RatingMath.NomodRatings(lb), true);
             if (lb.ModifiersRating is ModifiersRating mod)
             {

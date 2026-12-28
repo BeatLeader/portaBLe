@@ -190,11 +190,12 @@ unknown name is an error.
 | `Fit` | `Balance/PlayerAdjustedFit.cs` | `Fit.PeriodDays=365` |
 | `Tuner` | `Balance/BalanceTuner.cs` | `Tuner.TargetTolerance=0.02` |
 | `RatedWith` | `Balance/RatingConstants.cs`: the constants the database was rated with, when they aren't the code's | `RatedWith.TechWeight=5` |
+| `Tech` | Analyzer `Algorithm/TechRating.cs` | `Tech.SpeedReference=6` |
 | `Jumps` | Analyzer `Helper/SustainedJumps.cs` | `Jumps.MinSwings=0` |
 | `Parity` | Analyzer `Algorithm/ParityPredictor.cs`, or the predictor itself: `ml` (the model) or `dp` | `Parity=dp` |
 
-A setting only counts if the command computes what it changes: `Acc` needs `reacc` or `rerate`, `Curve` needs `recurve`, `Jumps` and
-`Parity` need `rerate`.
+A setting only counts if the command computes what it changes: `Acc` needs `reacc` or `rerate`, `Curve` needs `recurve`, `Tech`, `Jumps`
+and `Parity` need `rerate`.
 
 ### Adding a command
 
