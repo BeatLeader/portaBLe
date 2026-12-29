@@ -27,7 +27,23 @@ public static class BalanceGoalsRefresh
             .Select(s => new BalanceGoals.ScoreInput(s.PlayerId, index[s.LeaderboardId], s.Pp, s.AccPP, s.TechPP, s.PassPP, s.Accuracy,
                 string.IsNullOrEmpty(s.Modifiers))).ToList();
         var ranks = await dbContext.Players.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Rank);
-        return BalanceGoals.Compute(maps, scores, ranks);
+        rows.Clear();
+
+        // Every score again in memory, for the top players' simulated scores on the hardest maps and the curve check (goal 5),
+        // which fits worth by rank range
+        var data = await ScoreSet.LoadWithStars(dbContext);
+        var evaluation = Evaluation.Of(data);
+        var simulation = ScoreSimulation.Run(data, evaluation);
+        var simulated = simulation.Scores.Where(s => index.ContainsKey(data.Maps[s.Map].Leaderboard.Id))
+            .Select(s => new BalanceGoals.ScoreInput(data.PlayerIds[s.Player], index[data.Maps[s.Map].Leaderboard.Id], s.Pp, 0, 0, 0, s.Accuracy, true))
+            .ToList();
+        Console.WriteLine($"Simulated scores: {simulation.Trends.Count} stable top players on {simulation.Simulated.Count(x => x)} maps");
+
+        var report = BalanceGoals.Compute(maps, scores, ranks, simulated);
+        var curve = CurveCheck.Compute(data, evaluation, BalanceGoals.KindIds(maps, scores), simulation);
+        var elite = EliteCheck.Compute(data, evaluation);
+        var speed = SpeedCheck.Compute(data, evaluation);
+        return report with { Curve = curve, Elite = elite, Speed = speed };
     }
 
     // The stored report, null when the database has none (computed before this existed)
