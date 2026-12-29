@@ -22,7 +22,7 @@ public static class CurvesRefresh
             var map = counts.GetValueOrDefault(lb.Id) ?? new MapCounts(0, lb.NoteCount, lb.NoteSpan);
             lb.NoteCount = map.NoteCount;
             lb.NoteSpan = (float)map.NoteSpan;
-            List<System.Numerics.Vector2> Curve(double predictedAcc) => RatingMath.CurveOf(predictedAcc, map.SliderShare);
+            List<System.Numerics.Vector2> Curve(double predictedAcc) => RatingMath.CurveOf(predictedAcc, map.SliderShare, map.NoteCount);
 
             lb.Curve = Curve(lb.PredictedAcc);
             if (lb.ModifiersRating is not ModifiersRating mod) continue;

@@ -15,6 +15,11 @@
       "Name": "No corrections AR",
       "FileName": "db-20261229143905-8876.db",
       "Description": "New Acc AI with only the Analyzer's corrections, the slider tilt and the speed blend's few notes part (faster modifiers only; SS no longer pulled toward nomod). Removed: the acc rating corrections (easy maps, hard map slope, acc map top bonus, hit distance, ebpm), the curve shape settings and the low-star speed blend. Acc curve top above 99.75% halved (Curve.TopScale 0.5): Quiet Water Easy 100% = 606pp. Against Fewer corrections: elite score flat within +2.2% from 8 to 13 stars (13+ +3.9%, was +9.8%), 6 plays above 800pp, top play 865 (Let Mom Sleep SF); stars 6-10% lower. Acc reweighted (smooth centering: no more bunching at whole stars) and rescored: 864pp top play (Let Mom Sleep SF), 9 plays above 800pp, Quiet Water Easy 606pp."
+    },
+    {
+      "Name": "Level AR (local)",
+      "FileName": "local-level-ar.db",
+      "Description": "No corrections AR with stars and pp back on the 2026-12-19 dump's level: StarDivisor 48.53 (stars x1.00 against the dump), PpMultiplier 1.0985 and a top knee (pp above 680 counts half, smooth over 640-720). Tiny maps: under the predicted acc a stretch of the error (FewNotesStretch 1, under 60 notes), above it a grind cut (GrindNotes 150: maps keep sqrt(notes / 150) of the curve's rise), Curve.TopScale 0.6. Players #100 / #1000 18,065 / 14,821 (dump 18,061 / 14,894), 1 play above 800pp (top 804, Let Mom Sleep SF), Quiet Water Easy 548, Naughty little demon Easy 606, Gas Mask Normal 581, ranks 1000-20000 with a #1 under 4 stars 82, kinds' mean gap 1.62%, 6-13 star ceiling within 2.86%. Acc reweighted and rescored. Local only, not on S3."
     }
   ]
 }

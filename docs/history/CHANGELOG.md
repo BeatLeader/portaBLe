@@ -157,6 +157,48 @@ validate constants. The one exception is the acc reweighter (below), the only to
   (`StarFeatures`). On No corrections (No corrections AR, now `db-20261229143905-8876`): within +-0.4% by position, outer tenths as before (5.9 stars 54,
   8.0 55), worth spread 0.0209 -> 0.0205 with fewer maps changed (3,215 -> 2,803, mean change 2.3% -> 2.0%), pass 1 at 1.0
   chosen (was pass 2 at 0.1), every guard margin positive.
+- Stars and pp back on the 2026-12-19 dump's level. Without the corrections, stars were 6-9% lower (12+ stars x0.905) and players'
+  pp 5-7% lower, while the top play went 806 -> 864: the corrections had squeezed the very best plays (1,281 plays above 700pp,
+  2 above 800). `PpFormula.StarDivisor` 52 -> 48.53 (median map x1.00 against the dump, 9+ stars x0.984), `PpMultiplier` 1.0219 ->
+  1.0985, and a top knee (new, `TopKnee` 680, `TopSlope` 0.5, `TopWidth` 40): a play's pp above 680 counts half of its rise,
+  bending smoothly over 640-720. `Curve.TopScale` 0.5 -> 0.25 keeps Quiet Water Easy at 598 (0.4: 630; 0.6 since the grind cut, below). Against No corrections
+  AR (`exp-k680ts025`, recurved and rescored): players #10 / #100 / #1000 / #10000 20,250 / 18,060 / 14,824 / 8,714 (dump 20,419 /
+  18,061 / 14,894 / 8,620), plays above 800pp 9 -> 1 (top 864 -> 804, Let Mom Sleep SF), above 700pp 616 -> 1,505; top 1000 nomod
+  p99 3-4 stars 581 -> 625, 12-13 633 -> 677 (dump 625 / 686); kinds' mean gap 2.59 -> 1.72 (acc-heavy -4.5% -> -2.8%, fast +3.8%
+  -> +1.8%), 6-13 star ceiling 8.45% -> 2.80% (12-13 -8.5% -> -2.5%, mostly from the stars: fewer maps had made the range look
+  low). Worth by kind of map within 0.05. Worse: the #1 player 21,903 -> 21,486 (dump 21,929); ranks 10,000-20,000 1-1.6% above
+  the dump. Tried: the multiplier alone (x1.07: 151 plays above 800pp), knee 660 / slope 0.6 (top 821, 1,232 above 700pp).
+- Tiny maps, two parts of the curve by note count:
+  - `Curve.FewNotesStretch` 1 (new), under the predicted acc: on maps with few notes, players' errors are closer together.
+    Ranks 5001-20000's best plays lose 2.4x the predicted error on maps of 450+ notes and 1.6x on maps of 20-30 notes, where the
+    top 1000 lose about 1x on both (`sweep-tech/errratio.py`), so mid ranks' #1 was a 20-note map (71 of the 106 ranks
+    1000-20000 with a #1 under 4 stars). Under the predicted acc the curve is read at an acc whose error ratio r = (1 - acc) /
+    (1 - predicted acc) is stretched: ln r x (1 + stretch x (1 - e^(-(ln r / 0.2)^2)) x e^(-(ln r / 0.98)^2)), fully at 20 notes
+    (`FewNotesFull`), none from 60 (`FewNotesEnd`); flat at the predicted acc, and the stars (96%) don't move. A first version
+    also stretched above the predicted acc, which paid the top more.
+  - `Curve.GrindNotes` 150 (new), above the predicted acc: on short maps the best of many tries lands far above a player's usual
+    acc. The top 5 scores keep 0.40 of the predicted error on maps under 25 notes, 0.54 at 25-35, 0.77-0.86 at 35-150 and 0.94
+    on 450+ (maps under 6 stars, `sweep-tech/topexcess.py`), while typical players lose at least what's predicted
+    (`sweep-tech/notebias.py`: x1.22 the error under 30 notes, so the Acc AI doesn't predict them too hard). The curve keeps
+    sqrt(notes / 150) of its rise above the predicted acc, reached over `GrindSoften` 0.1 points. Maps the Acc AI predicts
+    harder lose more, since they rise more above it. `TopScale` 0.25 -> 0.6 gives back part of Quiet Water.
+  Against Level AR (`exp-gr150ts0.6`): Gas Mask Normal (46 notes) 649 -> 581, Naughty little demon Easy (21) 733 -> 606, RTX 20000
+  Easy OneSaber (20) 762 -> 589 (prod 564 / 543 / 513), Quiet Water 598 -> 548, ranks 1000-20000 with a #1 under 4 stars 92 -> 83,
+  top 1000 nomod p99 0-3 stars 599 -> 561; kinds' gap, 6+ star ceilings, worth and plays above 800pp the same. Tried: GrindNotes
+  80 (603 / 633 / 628, Quiet Water 536; with TopScale 0.5: 616 / 648 / 628, 564), 300 (556-558, Quiet Water 506). Quiet Water at
+  ~600 and these maps at 650 or less can't both hold: they reach its acc with 15-55% higher acc ratings. Left: the best nomod
+  plays under 4 stars are on 88-281 note maps at 691-699pp (Illuyanka Easy, Coin Normal, PRAGMATISM Easy).
+- `Curve.AccMapTilt` (tried, removed): acc-heavy maps' best scores keep 2.9% more of the predicted error than maps of the same
+  stars (`sweep-tech/accheavy.py`), while players' error against their own level is as predicted and the ratings pay them as
+  maps of their stars. A curve tilt above the predicted acc by how far a map's pass + tech share is under the usual share at its
+  stars (0.1-0.35): acc-heavy best 10 -2.79% -> -2.34%, 100th unchanged (-3.59%: none of its plays is above the predicted
+  acc), plays above 800pp 1 -> 7 (Wheels on the Bus SS 844, Konpeito Extremists Easy 830: maps with almost no pass or tech).
+  The share predicts the compression on average, not map by map. Left to the Acc AI (also predicting the top players' acc).
+- Removed corrections checked again on the current code (`sweep-tech/corr-review-*.txt`, each-off databases against it): the
+  issues of the hard map slope, high ebpm, hard swing, hit distance (worth -0.75%), mid star top, curve table, high star taper,
+  acc curve power, pass top, pass acc, easy top, easy lift, low star bonus, low note and short map nerfs are gone with the star
+  divisor, the top knee and TopScale. Still there: mid ranks' #1s on easy maps (above), acc-heavy maps (-2.8% best 10, -3.6%
+  100th; the ratings pay them as maps of their stars, elite score within 0.2%) and OneSaber (next Acc AI).
 
 ## Acc map top bonus (dev-cleanup)
 
