@@ -188,6 +188,20 @@ validate constants. The one exception is the acc reweighter (below), the only to
   80 (603 / 633 / 628, Quiet Water 536; with TopScale 0.5: 616 / 648 / 628, 564), 300 (556-558, Quiet Water 506). Quiet Water at
   ~600 and these maps at 650 or less can't both hold: they reach its acc with 15-55% higher acc ratings. Left: the best nomod
   plays under 4 stars are on 88-281 note maps at 691-699pp (Illuyanka Easy, Coin Normal, PRAGMATISM Easy).
+- `Acc.MissCost` 0.4 (new): the Acc AI predicts the acc of full combos, and on the hardest maps even the best players rarely full
+  combo. The top 100's 5 best plays are 96-99% full combos up to 11 stars, 49% at 12-13 and 22% at 13+; misses cost them 0.59 /
+  1.95 points on average there (`sweep-tech/misses.py`), so their best plays kept 1.11 / 1.29 of the predicted error against
+  0.90-0.94 on 6-12 star maps (`eliteratio.py`), and Bytesy's (#3) top 20 was all 9-11 star maps. Their full combos are as
+  predicted (x1.01 against their own level at 12-13 stars, `starbias.py`). The acc rating reads the predicted acc less a miss cost:
+  MissCost points at 12.5 stars (the stars without it), x e^1.18 per star (the better half of the top 100's scores lose 0.01 /
+  0.02 / 0.05 / 0.16 / 0.52 points to misses at 9-10 / 10-11 / 11-12 / 12-13 / 13+ stars), at most 1.5 points. It replaces the hard
+  map slope with a cause. Rebuilt with the reweighter (Level AR, against the defaults before): Superluminal Absolutely 12.78 -> 13.49
+  stars, 711 -> 732; ANOMALY 690 -> 710; The Purple Dimension 14.54 -> 15.91 stars (the cap), 694 -> 724; top 100's best-5 pp at 11 /
+  12 / 13+ stars 670 / 644 / 641 -> 675 / 670 / 679; top 100 progression 0.479 -> 0.609 (dump 0.607), mean 0.524 -> 0.564; 13-14 star
+  ceiling -5.9% -> -2.7%; plays above 800pp 1 -> 2 (top 811). Worse: 6-13 star ceiling 2.86% -> 3.41% (6-7 stars, from the higher
+  ranges raising the mean), acc-heavy best 10 -2.7% -> -3.3%, players #100 18,065 -> 18,455 (dump 18,061). Full combos get the
+  allowance too: at the error ratio the top 100 reach elsewhere (0.90), a 13-star map pays 714 and a 14-star one 736 against 683 at
+  11 stars (703 / 709 / 679 without it). Tried: 0.16 (top 100 progression 0.564, 13-14 star ceiling -3.7%).
 - `Curve.AccMapTilt` (tried, removed): acc-heavy maps' best scores keep 2.9% more of the predicted error than maps of the same
   stars (`sweep-tech/accheavy.py`), while players' error against their own level is as predicted and the ratings pay them as
   maps of their stars. A curve tilt above the predicted acc by how far a map's pass + tech share is under the usual share at its
