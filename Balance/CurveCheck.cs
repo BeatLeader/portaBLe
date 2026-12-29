@@ -138,9 +138,9 @@ public static class CurveCheck
 
         var trend = Enumerable.Range(0, mapCount).Where(m => level[m].HasValue).GroupBy(m => (int)data.Maps[m].Stars).OrderBy(g => g.Key)
             .Select(g => new TrendBand($"{g.Key}-{g.Key + 1}", g.Count(),
-                Median(g.Select(m => (level[m]!.Value + data.Maps[m].Leaderboard.PredictedAcc) * 100)),
-                Median(g.Select(m => (double)data.Maps[m].Leaderboard.PredictedAcc * 100)),
-                Median(g.Where(m => actual[m].HasValue).Select(m => (actual[m]!.Value + data.Maps[m].Leaderboard.PredictedAcc) * 100)))).ToList();
+                Median(g.Select(m => (level[m]!.Value + RatingMath.ExpectedAcc(data.Maps[m].Leaderboard)) * 100)),
+                Median(g.Select(m => (double)RatingMath.ExpectedAcc(data.Maps[m].Leaderboard) * 100)),
+                Median(g.Where(m => actual[m].HasValue).Select(m => (actual[m]!.Value + RatingMath.ExpectedAcc(data.Maps[m].Leaderboard)) * 100)))).ToList();
 
         return new Report(level.Count(v => v.HasValue), median * 100, shape.Count(v => v.HasValue), groups, worstShape, worstLevel, trend,
             simulation?.Simulated.Count(s => s) ?? 0, simulation?.Trends.Count ?? 0, Compensations(data, level, rankWorth));
@@ -162,8 +162,9 @@ public static class CurveCheck
         foreach (int m in maps)
         {
             var lb = data.Maps[m].Leaderboard;
-            var atPredicted = RatingMath.PpOf(lb.PredictedAcc, "", lb);
-            var atTop = RatingMath.PpOf((float)Math.Min(lb.PredictedAcc + level[m]!.Value, 1), "", lb);
+            float expected = RatingMath.ExpectedAcc(lb);
+            var atPredicted = RatingMath.PpOf(expected, "", lb);
+            var atTop = RatingMath.PpOf((float)Math.Min(expected + level[m]!.Value, 1), "", lb);
             gap[m] = level[m]!.Value * 100;
             accPp[m] = atPredicted.Pp > 0 ? (atTop.Acc - atPredicted.Acc) / atPredicted.Pp * 100 : 0;
             passTech[m] = atPredicted.Pp > 0 ? (atPredicted.Pass + atPredicted.Tech) / atPredicted.Pp * 100 : 0;
@@ -222,7 +223,7 @@ public static class CurveCheck
         return result;
     }
 
-    // Each map's top acc minus its predicted acc (null: too few top players' nomod scores). simulation: on the maps it covers, each
+    // Each map's top acc minus its expected acc (RatingMath.ExpectedAcc: the predicted acc less the miss cost) (null: too few top players' nomod scores). simulation: on the maps it covers, each
     // simulated player's acc is the better of their real and simulated one
     private static double?[] Levels(ScoreSet data, Evaluation e, ScoreSimulation.Result? simulation)
     {
@@ -232,6 +233,7 @@ public static class CurveCheck
         {
             var lb = data.Maps[m].Leaderboard;
             if (!(lb.PredictedAcc > 0 && lb.PredictedAcc < 1)) return;
+            double expected = RatingMath.ExpectedAcc(lb);
             var byPlayer = new Dictionary<int, float>();
             foreach (int s in data.Maps[m].Scores)
             {
@@ -247,7 +249,7 @@ public static class CurveCheck
             var accs = byPlayer.Values.ToList();
             if (accs.Count < TopScores) return;
             accs.Sort((a, b) => b.CompareTo(a));
-            result[m] = accs.Take(TopScores).Average(a => (double)a) - lb.PredictedAcc;
+            result[m] = accs.Take(TopScores).Average(a => (double)a) - expected;
         });
         return result;
     }

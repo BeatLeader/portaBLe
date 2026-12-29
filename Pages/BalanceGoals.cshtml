@@ -85,9 +85,8 @@
     {
         ("1. Every map is useful", "Does every map count in some players' best scores?", MapUse, "use"),
         ("2. Harder maps pay more", "Do players earn more pp on harder maps?", Progression, "progression"),
-        ("3. Same top scores at every difficulty", "Can the best players reach the same pp at 5 stars as at 12?", StarCeiling, "stars"),
         ("3. Same top scores on every kind of map", "Do tech, acc, pass and speed maps let their specialists reach the same pp?", KindCeiling, "kinds"),
-        ("4. Every accuracy paid fairly", "Is a 94% (or 98%) play worth the same on every kind of map?", Levels, "levels"),
+        ("4. Every accuracy paid fairly", "Is a play as far from the expected acc worth the same on every kind of map?", Levels, "levels"),
         ("5. Each map's curve is right", "Does each map pay top players and average players the same way?", Curve, "curve"),
         ("6. A flat ceiling from 6 stars", "Would the world's best score pay the same on every map from 6 stars, and less on easier ones?", Elite, "elite"),
         ("7. Speed modifiers paid fairly", "Does an SS, FS or SF play pay what a normal speed play of the same difficulty does?", Speed, "speed"),
@@ -199,41 +198,6 @@
         </tbody>
     </table>
 
-    @* ---- Goal 3, stars ---- *@
-    <h4 class="mt-5" id="stars">3. Same top scores at every difficulty</h4>
-    <p>
-        The best players' typical top score in each star range: the @BalanceGoals.TopPlayers best players there, each with the average of their
-        @BalanceGoals.StarCeilingPlays best scores in it. A range with more maps gives more chances at a lucky high score, so every range is cut to
-        @BalanceGoals.StarCeilingMaps random maps for this. Compared with the average of 6 to 13 stars: the goal is a flat line from 4 stars on (under 4
-        stars is expected to be lower). <b>Good</b>: within @StarGood%, <b>Watch</b>: within @StarWatch%. Positive: the range pays its best players more.
-    </p>
-    var gaps1 = StarGaps(r1);
-    var gaps2 = two ? StarGaps(r2!) : null;
-    <table class="table table-sm table-bordered">
-        <thead class="table-light"><tr><th>Stars</th><th>Maps</th><th>Typical top score (@Model.Name1)</th><th>Against 6-13 stars</th>
-            @if (two) { <th>Typical top score (@Model.Name2)</th><th>Against 6-13 stars</th> }
-            <th class="small">All maps of the range</th></tr></thead>
-        <tbody>
-            @foreach (var a in r1.StarCeilings)
-            {
-                var b = two ? r2!.StarCeilings.FirstOrDefault(x => x.Band == a.Band) : null;
-                bool judged = BandLow(a.Band) is >= 4 and < 13;
-                double? g1 = gaps1 != null && gaps1.TryGetValue(a.Band, out var x1) ? x1 : null;
-                double? g2 = gaps2 != null && gaps2.TryGetValue(a.Band, out var x2) ? x2 : null;
-                Status S(double? g) => judged && g is double v ? Near(v, StarGood, StarWatch) : Status.Missing;
-                <tr>
-                    <td>@a.Band</td>
-                    <td>@a.Maps</td>
-                    <td>@Plain(a.SameMapsTop, "0", "pp")</td>
-                    <td>@Value(g1, Signed, S(g1), "%")</td>
-                    @if (two) { <td>@Plain(b?.SameMapsTop, "0", "pp")</td><td>@Value(g2, Signed, S(g2), "%")</td> }
-                    <td class="small text-muted">@Plain(a.Specialists >= BalanceGoals.TopPlayers ? a.TopSpecialists : null, "0", "pp")</td>
-                </tr>
-            }
-        </tbody>
-    </table>
-    <p class="small text-muted">–: fewer than @BalanceGoals.StarCeilingMaps maps in the range. The last column uses every map of the range (it grows with the number of maps).</p>
-
     @* ---- Goal 3, kinds ---- *@
     <h4 class="mt-5" id="kinds">3. Same top scores on every kind of map</h4>
     <p>
@@ -271,15 +235,17 @@
     <h4 class="mt-5" id="levels">4. Every accuracy paid fairly</h4>
     <p>
         Plays on @BalanceGoals.LevelMinStars+ star maps by players ranked 1 to @BalanceGoals.LevelMaxRank.ToString("N0"), measured against each player's own
-        @(BalanceGoals.LevelPlay)th best score. For each kind of map and accuracy range: how much its better plays (90th percentile) pay compared with all
-        maps at the same accuracy. A kind that pays less at some accuracy only, for example low accuracy plays on tech maps, shows here.
+        @(BalanceGoals.LevelPlay)th best score. Plays are grouped by how far they are from the map's expected acc: the error ratio, the play's
+        error (100% - acc) over the expected one (the Acc AI's predicted acc, less the miss cost on the hardest maps). 0.8x: 20% fewer mistakes
+        than expected. For each kind of map and error ratio: how much its better plays (90th percentile) pay compared with all maps at the same
+        ratio and the same stars. A kind that pays less at some level only, for example weaker plays on tech maps, shows here.
         <b>Good</b>: within @LevelGood%, <b>Watch</b>: within @LevelWatch%. –: fewer than @LevelMinScores.ToString("N0") plays.
     </p>
     var levelKinds = r1.Levels.Select(l => l.Kind).Distinct().SkipLast(1).ToList();
-    var accuracies = r1.Levels.Select(l => l.Accuracy).Distinct().ToList();
     @foreach (var (name, report) in new[] { (Model.Name1, r1), (Model.Name2, r2) })
     {
         if (report == null || (report == r2 && !two)) continue;
+        var accuracies = report.Levels.Select(l => l.Accuracy).Distinct().ToList();
         <h6>@name</h6>
         <table class="table table-sm table-bordered">
             <thead class="table-light"><tr><th>Kind</th>@foreach (var acc in accuracies) { <th>@acc</th> }</tr></thead>
@@ -314,7 +280,8 @@
         </p>
         <ul>
             <li><b>Top players against the prediction</b>: how much the top 1,000 players' best accuracy on these maps is above (+) or under (−) the
-                accuracy the Acc AI predicts, compared with all maps, in accuracy points. Under 0, the best players can't reach what the map is rated
+                accuracy the map expects (the Acc AI's prediction, a full combo's, less the miss cost the rating allows on the hardest maps),
+                compared with all maps, in accuracy points. Under 0, the best players can't reach what the map is rated
                 for, so it pays them less than its stars say. <b>Good</b>: within @CurveCheck.LevelTolerance points.</li>
             <li><b>Top players against the rest</b>: what these maps pay the top 1,000 players compared with players ranked 1,001 to 20,000, each
                 against maps of the same stars. Positive: the curve favours the top players on these maps (too steep at the top); negative: it
@@ -422,7 +389,8 @@
         <p>
             What the world's best score would pay on each map, from its ratings alone. The best plays in the world make about
             @((e1.ErrorRatio * 100).ToString("0"))% of the mistakes the Acc AI predicts for the map (for example 97.1% on a map predicted
-            95.3%, or 98.8% on one predicted 98.1%), on easy and hard maps alike. That score's pp is the <b>elite score</b>. Unlike the real
+            95.3%, or 98.8% on one predicted 98.1%), on easy and hard maps alike. On the hardest maps the prediction is a full combo's, so
+            the mistakes are counted from it less the miss cost the rating allows. That score's pp is the <b>elite score</b>. Unlike the real
             best scores, it doesn't depend on how many people played a map or for how long.
         </p>
         <ul>
@@ -505,7 +473,8 @@
             A play with a speed modifier is paid by the modifier's own ratings (its own stars). Here, the same players' modifier plays are
             compared with their normal speed plays on maps of the same stars (worth). 0: the modifier pays what the effort is worth; below 0, a
             player gets less from it than from a normal speed play of the same difficulty; above 0, more. Grouped by the map's normal stars.
-            <b>Good</b>: within @((SpeedCheck.Tolerance * 100).ToString("0"))%, or not clearly more than chance (twice the ±).
+            <b>Good</b>: within @((SpeedCheck.Tolerance * 100).ToString("0"))%, or not clearly more than chance (twice the ±). FS and SF paying less under
+            4 stars is fine: the best players lose no accuracy with them there, so paying the same would make them free pp.
         </p>
         @foreach (var (name, report) in s2 != null ? new[] { (Model.Name1, s1), (Model.Name2, s2) } : new[] { (Model.Name1, s1) })
         {
@@ -521,7 +490,7 @@
                                 @foreach (var g in SpeedCheck.StarGroups)
                                 {
                                     var c = report.Worth.FirstOrDefault(x => x.Group == group.Name && x.Modifier == mod && x.Stars == g.Name);
-                                    <td>@if (c == null) { @Plain(null, "0") } else { @Value(c.Value * 100, Signed, c.Flag ? Status.Off : Status.Good, "%") <small class="text-muted">±@((c.Error * 100).ToString("0.0")) (@c.Maps)</small> }</td>
+                                    <td>@if (c == null) { @Plain(null, "0") } else { @Value(c.Value * 100, Signed, c.Flag && !SpeedCheck.Excused(c) ? Status.Off : Status.Good, "%") <small class="text-muted">±@((c.Error * 100).ToString("0.0")) (@c.Maps)</small> }</td>
                                 }
                             </tr>
                         }

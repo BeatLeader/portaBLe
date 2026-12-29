@@ -8,16 +8,19 @@ needs. These checks look at what worth can't, from the stored scores:
    (the median stars of their 20 best plays within 1.5 stars of the map's). The least used maps are listed.
 2. **Pp rises with the stars a player plays.** For players with 50+ scores: the rank correlation of stars and pp over all their scores
    (unweighted) and the pp per star, by rank. Above 0.5 pp clearly rises; under 0.2 it's flat.
-3. **The same realistic ceiling everywhere.** Specialists: each player's mean of their best plays in a group of maps, for the best 10
-   and the 100th.
-   - By star range (best 10 plays in the range): a flat line from 4 stars on, compared with the mean of 6-13 stars. A range with more
-     maps leaves more to choose from (400-600 map ranges gain 80-100pp from it, the 80 maps of 12-13 stars 6), so it's also computed
-     with 40 random maps of each range (5 draws), which is the one to compare ranges with.
-   - By kind of map, 6+ stars, best 20 plays: compared with as many random 6+ star maps of the same stars, half star by half star (5
-     draws). A kind with fewer maps leaves less to choose from, and the ceiling depends on the stars.
-4. **Pp against the player's own level, by accuracy.** Nomod plays on 7+ star maps of players ranked 1-20,000, over the player's own
-   10th best, by kind of map and accuracy, compared with all 6+ star maps at the same accuracy. It found that the tech weight change
-   took from the best low acc plays on tech maps, which worth didn't see.
+3. **The same realistic ceiling on every kind of map.** Specialists: each player's mean of their best 20 plays on a kind of 6+ star
+   map, for the best 10 and the 100th, compared with as many random 6+ star maps of the same stars, half star by half star (5 draws).
+   A kind with fewer maps leaves less to choose from, and the ceiling depends on the stars.
+   - Dropped (2026-12-29): the ceiling by star range. The specialists of a range aren't the same players from range to range (the best
+     at 6-7 stars are around rank 40, at 10-13 stars around rank 10-16), and pay at a typical top player's error rises with the stars
+     on purpose. Goal 6 asks the question with the same score on every map.
+4. **Pp against the player's own level, by error ratio.** Nomod plays on 7+ star maps of players ranked 1-20,000, over the player's own
+   10th best, by kind of map and error ratio: the play's error (1 - acc) over the expected one (1 - the expected acc, see below), in
+   groups under 0.8x, 0.8-1x, 1-1.25x, 1.25-1.6x, 1.6-2x and 2x+. Each play is divided by the median of all plays at the same ratio and
+   the same half star, then a kind's 90th percentile is compared with all 6+ star maps'. Until 2026-12-29 it grouped by raw acc and
+   didn't match the stars: 96% is a top score on one map and a weak one on another, and the kinds don't have the same stars, which
+   made acc-heavy maps look 4-7% short (stars-matched: within 3%). It found that the tech weight change took from the best low acc
+   plays on tech maps, which worth didn't see.
 5. **Each map's curve** (`Balance/CurveCheck.cs`). Worth says how much a map pays against maps of its stars, not whether its curve
    pays every level the same way.
    - Level: the mean of the 10 best nomod accs of players ranked 1-1000 on the map minus its predicted acc, against the median of all
@@ -33,7 +36,7 @@ needs. These checks look at what worth can't, from the stored scores:
      a quarter, 2+ quarters, 6+ bins of 0.25 points, bin residuals under 0.25 points, slope 0.5-2.5). On the maps predicted under 96%
      they've played, the level check takes the better of their real score and their latest quarter's trend. Only maps they've played:
      on every map, each map's top 10 would be the best of 100+ players and overshoot the prediction by half a point. The page shows the
-     real scores only value in grey. The star ceiling with simulated scores barely moves (few of these players are in a range's top 10).
+     real scores only value in grey.
 
 6. **A flat ceiling from 6 stars** (`Balance/EliteCheck.cs`): the world's best score should pay the same on maps of every stars from 6 up.
    Easier maps are stepping stones until players move on to harder ones, so under 6 stars each range pays less (at least 3%).
@@ -50,7 +53,8 @@ needs. These checks look at what worth can't, from the stored scores:
    difficulty does.
    - Worth of each map's modifier (the same players' modifier plays against their nomod plays on maps of the modifier's stars), by
      the map's nomod stars (under 4, 4-6, 6-8, 8-10, 10-13, 13+), for all players, ranks 1-1000 and 1001-20000; flagged past 3% and
-     twice the standard error.
+     twice the standard error. FS and SF paying less under 4 stars isn't flagged: the best players lose no acc with them there, so
+     paying as much as normal speed would make them free pp.
    - Use: the share of the best 20 plays with the modifier against the share of all plays.
    - Top 1000 players' 5 best modifier plays against their 5 best nomod plays on the same maps (a hint: only those who pick the
      modifier play it).
@@ -74,6 +78,11 @@ Kinds of maps never come from the tags or the players' styles, which can't be tr
 median share of tech, acc or pass pp of their nomod scores, and by peak ebpm (a map can be of several). The page shows red where a
 kind or star range is more than 2% (3% for star ranges) off.
 
+**The expected acc** (`RatingMath.ExpectedAcc`): goals 4, 5 and 6 measure players against the acc the acc rating reads, the Acc
+AI's predicted acc (a full combo's) less the miss cost (`AccRating.MissCostOf`, 0 under about 11 stars). Against the raw prediction
+the hardest maps looked out of reach for top players (goal 5) and paid the elite score too much (goal 6), because the best plays there
+have misses. The simulated scores (goal 5) lose the same cost: their trend is fitted on maps with almost no misses.
+
 ## Verdicts
 
 The page judges each goal Good, Watch or Off (`Pages/BalanceGoals.cshtml.cs`), from its worst value:
@@ -82,9 +91,8 @@ The page judges each goal Good, Watch or Off (`Pages/BalanceGoals.cshtml.cs`), f
 |---|---|---|
 | 1. Maps in no top 20 of players near their level | at most 1% | up to 3% |
 | 2. Median correlation, ranks 1-20,000 | 0.5 or more | 0.3 or more |
-| 3. Star ranges with 40 maps, 4-13 stars, against 6-13 | within 3% | within 6% |
 | 3. Kinds, best 10 and 100th, against the same stars | within 2% | within 4% |
-| 4. Kinds by accuracy, 90th percentile, against all 6+ star maps | within 2% | within 4% |
+| 4. Kinds by error ratio, 90th percentile, against all 6+ star maps (same stars) | within 2% | within 4% |
 | 5. Groups of maps flagged (level or shape) | none | up to 2 |
 | 6. Elite score by star range from 6 stars, against 6-13 | within 3% | within 6% (or Good with a range under 6 stars less than 3% below) |
 | 7. Modifier worth groups flagged (all players) | none | up to 2 |

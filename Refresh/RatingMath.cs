@@ -93,6 +93,11 @@ public static class RatingMath
         mod.SFStars = PpCalculator.ToStars(SpeedRatings(mod, "SF", lb.Curve)!.Value);
     }
 
+    // The acc the acc rating reads: the predicted acc (a full combo's) less the miss cost on the hardest maps (AccRating.MissCostOf).
+    // The balance checks measure players against this.
+    public static float ExpectedAcc(Leaderboard lb) =>
+        lb.PredictedAcc > 0 ? (float)(lb.PredictedAcc - RatingAPI.Ratings.AccRating.MissCostAt(lb.PredictedAcc, lb.PassRating, lb.TechRating)) : lb.PredictedAcc;
+
     // The acc reweighter's multiplier of a leaderboard's acc ratings (1 = none)
     public static double AccReweightOf(Leaderboard lb) => lb.AccReweight > 0 ? lb.AccReweight : 1;
 

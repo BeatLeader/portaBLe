@@ -61,7 +61,10 @@ public static class ScoreSimulation
             {
                 if (!result.Simulated[m]) continue;
                 var lb = data.Maps[m].Leaderboard;
-                float acc = (float)Math.Min(trend.Level + trend.Slope * lb.PredictedAcc, MaxAcc);
+                // The trend is fitted on full combos (96-98% maps have almost no misses); on the hardest maps players miss, and lose
+                // the miss cost the acc rating allows for (RatingMath.ExpectedAcc)
+                double missCost = lb.PredictedAcc - RatingMath.ExpectedAcc(lb);
+                float acc = (float)Math.Min(trend.Level + trend.Slope * lb.PredictedAcc - missCost, MaxAcc);
                 if (!(acc > 0)) continue;
                 float pp = RatingMath.PpOf(acc, "", lb).Pp;
                 if (float.IsFinite(pp) && pp > 0) scores.Add(new Score(trend.Player, m, acc, pp));

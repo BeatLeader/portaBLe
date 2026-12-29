@@ -48,6 +48,10 @@ public static class SpeedCheck
     /// Flag: past Tolerance and twice the error.</summary>
     public record Cell(string Modifier, string Group, string Stars, int Maps, double Value, double Error, bool Flag);
 
+    /// <summary>FS and SF paying less under 4 stars is intended: for the best players they cost no acc there, so they'd be free pp.
+    /// Not flagged.</summary>
+    public static bool Excused(Cell c) => c.Stars == StarGroups[0].Name && c.Modifier is "FS" or "SF" && c.Value < 0;
+
     /// <summary>Shares in %: of the best 20 plays, of all plays</summary>
     public record Use(string Modifier, string Ranks, double BestShare, double AllShare);
 

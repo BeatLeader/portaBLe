@@ -37,8 +37,10 @@ public static class EliteCheck
         {
             var lb = map.Leaderboard;
             if (!map.IsStandard || !(lb.PredictedAcc > 0.5 && lb.PredictedAcc < 1)) continue;
-            var at = RatingMath.PpOf(lb.PredictedAcc, "", lb);
-            float eliteAcc = (float)(1 - ErrorRatio * (1 - lb.PredictedAcc));
+            // Against the expected acc: on the hardest maps the best plays have misses, which the rating allows for
+            float expected = RatingMath.ExpectedAcc(lb);
+            var at = RatingMath.PpOf(expected, "", lb);
+            float eliteAcc = (float)(1 - ErrorRatio * (1 - expected));
             var elite = RatingMath.PpOf(eliteAcc, "", lb);
             if (!float.IsFinite(elite.Pp) || elite.Pp <= 0) continue;
             maps.Add((map, at.Pp, at.Pass + at.Tech, elite.Pp));

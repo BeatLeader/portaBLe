@@ -10,14 +10,15 @@ namespace portaBLe.Balance;
 /// </summary>
 public static class BalanceGoals
 {
-    public record MapInput(string Id, string Name, string Difficulty, float Stars, float PeakEbpm);
+    // ExpectedAcc: RatingMath.ExpectedAcc (the predicted acc less the miss cost), 0 without a prediction
+    public record MapInput(string Id, string Name, string Difficulty, float Stars, float PeakEbpm, float ExpectedAcc = 0);
 
     public record ScoreInput(string PlayerId, int Map, float Pp, float AccPp, float TechPp, float PassPp, float Accuracy, bool Nomod);
 
     // ---- The report ----------------------------------------------------------------------------------------------------------
 
     public record Report(DateTime Computed, int Maps, int Scores, int Players, List<MapUseBand> MapUse, List<LeastUsedMap> LeastUsed,
-        List<ProgressionBand> Progression, List<StarCeiling> StarCeilings, List<KindCeiling> KindCeilings, List<LevelCell> Levels,
+        List<ProgressionBand> Progression, List<KindCeiling> KindCeilings, List<LevelCell> Levels,
         CurveCheck.Report? Curve = null, EliteCheck.Report? Elite = null,
         SpeedCheck.Report? Speed = null);
 
@@ -31,22 +32,14 @@ public static class BalanceGoals
     public record ProgressionBand(string Ranks, int Players, double MedianCorrelation, double ShareAbove05, double ShareBelow02, double MedianPpPerStar);
 
     /// <summary>
-    /// Goal 3, by star: the best plays, and the best players at that star range (mean of their best plays there). A range with
-    /// more maps leaves more to choose from: SameMapsTop is the best players' mean with StarCeilingMaps random maps of the range
-    /// (SameCountDraws draws; NaN with fewer maps), comparable between ranges. SimulatedSameMapsTop: the same with the top players'
-    /// simulated scores where they're higher (ScoreSimulation, on the hardest maps only).
-    /// </summary>
-    public record StarCeiling(string Band, int Maps, double Best20Plays, int Specialists, double TopSpecialists, double Specialist100,
-        double SameMapsTop = double.NaN, double SimulatedSameMapsTop = double.NaN);
-
-    /// <summary>
     /// Goal 3, by kind of map (6+ stars): the best players' mean of their 20 best plays there, against random sets of as many
     /// 6+ star maps of the same stars (a specialist of a kind with fewer maps has less to choose from, and the ceiling depends on
     /// the stars)
     /// </summary>
     public record KindCeiling(string Kind, string Rule, int Maps, double TopSpecialists, double Specialist100, double SameCountTop, double SameCount100);
 
-    /// <summary>pp / the player's own 10th best, nomod plays on 7+ star maps of players ranked 1 to LevelMaxRank</summary>
+    /// <summary>pp / the player's own 10th best against all plays at the same error ratio and half star, nomod plays on 7+ star maps of
+    /// players ranked 1 to LevelMaxRank</summary>
     public record LevelCell(string Kind, string Accuracy, int Scores, double Median, double P90);
 
     // ---- Settings ------------------------------------------------------------------------------------------------------------
@@ -55,8 +48,6 @@ public static class BalanceGoals
     public const double NearLevelStars = 1.5;
     public const int ProgressionMinScores = 50;
     public const int CeilingPlays = 20;
-    public const int StarCeilingPlays = 10;
-    public const int StarCeilingMaps = 40;
     public const int TopPlayers = 10;
     public const double KindMinStars = 6;
     public const double KindShare = 0.2;
@@ -69,16 +60,16 @@ public static class BalanceGoals
         [("0-4", 0, 4), ("4-7", 4, 7), ("7-10", 7, 10), ("10-13", 10, 13), ("13+", 13, 99)];
     private static readonly (string Name, int Low, int High)[] RankBands =
         [("1-100", 1, 100), ("101-1000", 101, 1000), ("1001-5000", 1001, 5000), ("5001-20000", 5001, 20000), ("20001+", 20001, int.MaxValue)];
+    // Goal 4's groups, by error ratio: the play's error (1 - acc) over the expected error (1 - expected acc). Under 1, better than
+    // the Acc AI expects. Raw acc would mix maps: 96% is a top score on one map and a poor one on another.
     private static readonly (string Name, double Low, double High)[] AccBands =
-        [("under 90%", 0, 0.90), ("90-94%", 0.90, 0.94), ("94-96%", 0.94, 0.96), ("96-98%", 0.96, 0.98), ("98%+", 0.98, 2)];
+        [("error under 0.8x", 0, 0.8), ("0.8-1x", 0.8, 1), ("1-1.25x", 1, 1.25), ("1.25-1.6x", 1.25, 1.6), ("1.6-2x", 1.6, 2), ("2x+", 2, double.PositiveInfinity)];
 
-    // simulated: the top players' simulated scores on the hardest maps (ScoreSimulation), for the star ceilings only
-    public static Report Compute(List<MapInput> maps, List<ScoreInput> scores, Dictionary<string, int> ranks, List<ScoreInput>? simulated = null)
+    public static Report Compute(List<MapInput> maps, List<ScoreInput> scores, Dictionary<string, int> ranks)
     {
         // Each player's scores, best first
         var players = scores.Where(s => s.Pp > 0).GroupBy(s => s.PlayerId)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.Pp).ToList());
-        var withSimulated = simulated == null ? null : WithSimulated(players, simulated);
 
         // Level: median stars of the player's best plays
         var level = players.Where(p => p.Value.Count >= TopPlays)
@@ -88,7 +79,6 @@ public static class BalanceGoals
         return new Report(DateTime.UtcNow, maps.Count, scores.Count, players.Count,
             MapUse(maps, players, level, out var leastUsed), leastUsed,
             Progression(maps, players, ranks),
-            StarCeilings(maps, players, withSimulated),
             KindCeilings(maps, players, kinds),
             Levels(maps, players, ranks, kinds));
     }
@@ -146,52 +136,6 @@ public static class BalanceGoals
     }
 
     // ---- Goal 3 --------------------------------------------------------------------------------------------------------------
-
-    // The players' scores with the simulated ones where they pay more, best first
-    private static Dictionary<string, List<ScoreInput>> WithSimulated(Dictionary<string, List<ScoreInput>> players, List<ScoreInput> simulated)
-    {
-        var result = players.ToDictionary(p => p.Key, p => p.Value);
-        foreach (var group in simulated.GroupBy(s => s.PlayerId))
-        {
-            var byMap = (result.GetValueOrDefault(group.Key) ?? new List<ScoreInput>()).GroupBy(s => s.Map).ToDictionary(g => g.Key, g => g.MaxBy(s => s.Pp)!);
-            foreach (var s in group)
-            {
-                if (!byMap.TryGetValue(s.Map, out var real) || real.Pp < s.Pp) byMap[s.Map] = s;
-            }
-            result[group.Key] = byMap.Values.OrderByDescending(s => s.Pp).ToList();
-        }
-        return result;
-    }
-
-    private static List<StarCeiling> StarCeilings(List<MapInput> maps, Dictionary<string, List<ScoreInput>> players,
-        Dictionary<string, List<ScoreInput>>? withSimulated)
-    {
-        var result = new List<StarCeiling>();
-        int top = (int)Math.Ceiling(maps.Select(m => m.Stars).DefaultIfEmpty(0).Max());
-        for (int low = 0; low < top; low++)
-        {
-            bool InBand(ScoreInput s) => maps[s.Map].Stars >= low && maps[s.Map].Stars < low + 1;
-            int mapCount = maps.Count(m => m.Stars >= low && m.Stars < low + 1);
-            if (mapCount == 0) continue;
-            var best = players.Values.SelectMany(list => list.Where(InBand)).Select(s => (double)s.Pp)
-                .OrderByDescending(pp => pp).Take(TopPlays).ToList();
-            var specialists = Specialists(players, InBand, StarCeilingPlays);
-            var bandMaps = Enumerable.Range(0, maps.Count).Where(i => maps[i].Stars >= low && maps[i].Stars < low + 1).ToList();
-            double sameMaps = double.NaN, simulatedSameMaps = double.NaN;
-            if (bandMaps.Count >= StarCeilingMaps)
-            {
-                var random = new Random(low);
-                var subsets = Enumerable.Range(0, SameCountDraws)
-                    .Select(_ => bandMaps.OrderBy(_ => random.Next()).Take(StarCeilingMaps).ToHashSet()).ToList();
-                sameMaps = subsets.Average(subset => TopMean(Specialists(players, s => subset.Contains(s.Map), StarCeilingPlays)));
-                if (withSimulated != null)
-                    simulatedSameMaps = subsets.Average(subset => TopMean(Specialists(withSimulated, s => subset.Contains(s.Map), StarCeilingPlays)));
-            }
-            result.Add(new StarCeiling($"{low}-{low + 1}", mapCount, best.Count > 0 ? best.Average() : 0, specialists.Count,
-                TopMean(specialists), At(specialists, 100), sameMaps, simulatedSameMaps));
-        }
-        return result;
-    }
 
     private record Kind(string Name, string Rule, HashSet<int> Maps);
 
@@ -278,26 +222,37 @@ public static class BalanceGoals
 
     // ---- pp against the player's own level --------------------------------------------------------------------------------------
 
+    // Each play's pp / the player's own LevelPlay-th best, over the median of all plays at the same error ratio and the same
+    // half star: kinds of maps don't have the same stars, and harder maps pay more against a player's level by design
     private static List<LevelCell> Levels(List<MapInput> maps, Dictionary<string, List<ScoreInput>> players, Dictionary<string, int> ranks, List<Kind> kinds)
     {
-        var ratios = kinds.ToDictionary(k => k.Name, _ => AccBands.ToDictionary(b => b.Name, _ => new List<double>()));
+        var plays = new List<(int Map, int Band, int Half, double Value)>();
         foreach (var (player, list) in players)
         {
             if (list.Count < 2 * LevelPlay || !ranks.TryGetValue(player, out int rank) || rank <= 0 || rank > LevelMaxRank) continue;
             double reference = list[LevelPlay - 1].Pp;
             foreach (var score in list)
             {
-                if (!score.Nomod || maps[score.Map].Stars < LevelMinStars) continue;
-                var band = AccBands.First(b => score.Accuracy >= b.Low && score.Accuracy < b.High).Name;
-                foreach (var kind in kinds)
-                {
-                    if (kind.Maps.Contains(score.Map)) ratios[kind.Name][band].Add(score.Pp / reference);
-                }
+                var map = maps[score.Map];
+                if (!score.Nomod || map.Stars < LevelMinStars || !(map.ExpectedAcc > 0 && map.ExpectedAcc < 1) || !(score.Accuracy > 0)) continue;
+                double ratio = (1 - score.Accuracy) / (1 - map.ExpectedAcc);
+                int band = Array.FindIndex(AccBands, b => ratio >= b.Low && ratio < b.High);
+                plays.Add((score.Map, band, (int)(map.Stars * 2), score.Pp / reference));
             }
         }
-        return kinds.SelectMany(kind => AccBands.Select(band =>
+        var typical = plays.GroupBy(p => (p.Band, p.Half)).ToDictionary(g => g.Key, g => Median(g.Select(p => p.Value)));
+        var ratios = kinds.ToDictionary(k => k.Name, _ => AccBands.Select(_ => new List<double>()).ToArray());
+        foreach (var play in plays)
         {
-            var v = ratios[kind.Name][band.Name];
+            double value = play.Value / typical[(play.Band, play.Half)];
+            foreach (var kind in kinds)
+            {
+                if (kind.Maps.Contains(play.Map)) ratios[kind.Name][play.Band].Add(value);
+            }
+        }
+        return kinds.SelectMany(kind => AccBands.Select((band, i) =>
+        {
+            var v = ratios[kind.Name][i];
             v.Sort();
             return new LevelCell(kind.Name, band.Name, v.Count, Quantile(v, 0.5), Quantile(v, 0.9));
         })).ToList();

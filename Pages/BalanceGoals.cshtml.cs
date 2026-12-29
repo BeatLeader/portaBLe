@@ -59,8 +59,8 @@ public class BalanceGoalsModel : BasePageModel
     public const double UnusedGood = 1, UnusedWatch = 3;
     // Goal 2: median correlation of stars and pp
     public const double ProgressionGood = 0.5, ProgressionWatch = 0.3;
-    // Goal 3: % from the reference, by star range (40 maps) and by kind
-    public const double StarGood = 3, StarWatch = 6, KindGood = 2, KindWatch = 4;
+    // Goal 3: % from the reference, by kind
+    public const double KindGood = 2, KindWatch = 4;
     // Goal 4: % from all 6+ star maps at the same accuracy
     public const double LevelGood = 2, LevelWatch = 4;
     // Goal 5: groups of maps flagged
@@ -88,28 +88,6 @@ public class BalanceGoalsModel : BasePageModel
         if (worst == null) return new(Status.Missing, "–");
         return new(AtLeast(worst.MedianCorrelation, ProgressionGood, ProgressionWatch),
             $"lowest {worst.MedianCorrelation:0.00} (ranks {worst.Ranks})");
-    }
-
-    public static int BandLow(string band) => int.TryParse(band.Split('-')[0], out int low) ? low : -1;
-
-    // The star ranges' best scores with as many maps each, against the mean of 6-13 stars, in %. Null: not in this report.
-    public static Dictionary<string, double>? StarGaps(BalanceGoals.Report r)
-    {
-        var finite = r.StarCeilings.Where(s => double.IsFinite(s.SameMapsTop)).ToList();
-        var middle = finite.Where(s => BandLow(s.Band) is >= 6 and < 13).ToList();
-        if (middle.Count == 0) return null;
-        double reference = middle.Average(s => s.SameMapsTop);
-        return finite.ToDictionary(s => s.Band, s => (s.SameMapsTop / reference - 1) * 100);
-    }
-
-    public static Verdict StarCeiling(BalanceGoals.Report r)
-    {
-        var gaps = StarGaps(r);
-        if (gaps == null) return new(Status.Missing, "not computed: run goals again");
-        var judged = gaps.Where(g => BandLow(g.Key) is >= 4 and < 13).ToList();
-        if (judged.Count == 0) return new(Status.Missing, "–");
-        var worst = judged.OrderByDescending(g => Math.Abs(g.Value)).First();
-        return new(Near(worst.Value, StarGood, StarWatch), $"furthest: {worst.Key} stars {worst.Value:+0.0;-0.0}%");
     }
 
     public static double KindGap(double value, double reference) => reference > 0 ? (value / reference - 1) * 100 : double.NaN;
@@ -180,7 +158,7 @@ public class BalanceGoalsModel : BasePageModel
     public static Verdict Speed(BalanceGoals.Report r)
     {
         if (r.Speed == null) return new(Status.Missing, "not computed: run goals again");
-        var flagged = r.Speed.Worth.Where(c => c.Flag && c.Modifier != "none" && c.Group == "All players").ToList();
+        var flagged = r.Speed.Worth.Where(c => c.Flag && !SpeedCheck.Excused(c) && c.Modifier != "none" && c.Group == "All players").ToList();
         var status = flagged.Count == 0 ? Status.Good : flagged.Count <= SpeedWatch ? Status.Watch : Status.Off;
         var parts = new List<string> { flagged.Count == 0 ? "every modifier within 3% of normal speed"
             : string.Join(", ", flagged.Select(c => $"{c.Modifier} {c.Stars} stars {c.Value * 100:+0.0;-0.0}%")) };
