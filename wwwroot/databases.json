@@ -13,8 +13,8 @@
     },
     {
       "Name": "No corrections AR",
-      "FileName": "db-20261229000054-1766.db",
-      "Description": "New Acc AI with only the Analyzer's corrections, the slider tilt and the speed blend's few notes part (faster modifiers only; SS no longer pulled toward nomod). Removed: the acc rating corrections (easy maps, hard map slope, acc map top bonus, hit distance, ebpm), the curve shape settings and the low-star speed blend. Acc curve top above 99.75% halved (Curve.TopScale 0.5): Quiet Water Easy 100% = 606pp. Against Fewer corrections: elite score flat within +2.2% from 8 to 13 stars (13+ +3.9%, was +9.8%), 6 plays above 800pp, top play 865 (Let Mom Sleep SF); stars 6-10% lower. Acc reweighted and rescored: 852pp top play, 8 plays above 800pp, Quiet Water Easy 606pp."
+      "FileName": "db-20261229143905-8876.db",
+      "Description": "New Acc AI with only the Analyzer's corrections, the slider tilt and the speed blend's few notes part (faster modifiers only; SS no longer pulled toward nomod). Removed: the acc rating corrections (easy maps, hard map slope, acc map top bonus, hit distance, ebpm), the curve shape settings and the low-star speed blend. Acc curve top above 99.75% halved (Curve.TopScale 0.5): Quiet Water Easy 100% = 606pp. Against Fewer corrections: elite score flat within +2.2% from 8 to 13 stars (13+ +3.9%, was +9.8%), 6 plays above 800pp, top play 865 (Let Mom Sleep SF); stars 6-10% lower. Acc reweighted (smooth centering: no more bunching at whole stars) and rescored: 864pp top play (Let Mom Sleep SF), 9 plays above 800pp, Quiet Water Easy 606pp."
     }
   ]
 }

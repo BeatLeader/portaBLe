@@ -39,8 +39,8 @@ public static class WorthResponse
         int mapCount = context.MapCount;
         var random = new Random(4242);
         var probe = context.Moves.Select(moves => moves ? (random.Next(2) == 0 ? -StarResponseProbe : StarResponseProbe) : 0).ToArray();
-        // Each star range's mean back at x1 (its median is one of the two changes)
-        probe = LinearAlgebra.Residuals(context.BandFeatures(), probe.Select(v => (double?)v).ToArray(), context.Moves.Select(m => m ? 1.0 : 0.0).ToArray())
+        // The mean around each map's stars back at x1 (the median would be one of the two changes)
+        probe = LinearAlgebra.Residuals(context.StarFeatures(), probe.Select(v => (double?)v).ToArray(), context.Moves.Select(m => m ? 1.0 : 0.0).ToArray())
             .Select((v, i) => context.Bounded(i, v ?? 0)).ToArray();
         var stars = context.Unweighted.Maps.Select(m => (double)m.Stars).ToArray();
 

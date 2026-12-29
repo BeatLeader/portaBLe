@@ -147,6 +147,16 @@ validate constants. The one exception is the acc reweighter (below), the only to
   `db-20261228063530-7493` (AR), replacing `-6002` / `-2119`.
 - Tried: hard map slope 0.3 (9 plays above 800pp, top 100 progression 0.503); the easy map correction without its end (Quiet
   Water Easy 555), from 98.5% (4-5 star ceiling -5.7% -> -7.9%).
+- Acc reweighter: maps bunched at whole stars. On No corrections AR the multipliers were a sawtooth in each map's position
+  inside its star range: x.0-x.1 maps nerfed (-1.5%, 71% nerfed), x.8-x.9 buffed (+1.5%, 72% buffed), the outer tenths +15% to
+  +33% more maps (5.9 stars 59 -> 91, 8.0 53 -> 83), though worth before and the targets were flat by position. Each star
+  range's median was put back at x1 after every step: a range moved as a block shows at its edges against worth's smooth
+  reference, the next pass corrected the edges, and the centering made it a block again. Now the median of the maps within
+  `CenterBandwidth` (0.5) stars of each map is x1 (`ReweightContext.Centers`), and the kind fit, the slope correction's terms
+  and the star response probe use tents at every whole star (continuous) instead of one indicator per range
+  (`StarFeatures`). On No corrections (No corrections AR, now `db-20261229143905-8876`): within +-0.4% by position, outer tenths as before (5.9 stars 54,
+  8.0 55), worth spread 0.0209 -> 0.0205 with fewer maps changed (3,215 -> 2,803, mean change 2.3% -> 2.0%), pass 1 at 1.0
+  chosen (was pass 2 at 0.1), every guard margin positive.
 
 ## Acc map top bonus (dev-cleanup)
 
