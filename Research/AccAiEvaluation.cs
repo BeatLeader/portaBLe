@@ -5,41 +5,43 @@ using System.Text;
 
 namespace portaBLe.Research;
 
-// How well each database's Acc AI predicts the accuracy players get, to compare Acc AI models. The target is the Acc AI's
-// training target: what a map's top 50 plays get (nomod), on the maps well played enough for that to mean something.
+// How well each database's Acc AI ranks maps against each other, the way the Acc AI models are compared in training:
 //
-// Errors are in log(1 - acc), the lost accuracy: a 0.05% miss at 99.5% is 10% of the lost acc, the same as a 0.5% miss at
-// 95%. Linear acc errors make the high acc maps look like noise; this is the metric the Acc AI is trained and checked with.
-// Each model gets one offset over all the maps (its predicted acc isn't the average of a top 50), so a kind of
-// map's bias is how much it's over or underweighted compared to the others. Every map counts once.
+// - Real scores without misses (FC), nomod, from no skill fit: what players really lost on each map.
+// - A player's scores of one calendar quarter make a group, with at least MinGroupScores of them (players improve: their
+//   scores from another quarter don't say how far off the model usually is for them now).
+// - Each score's error is ln(lost) - ln(predicted lost), lost = 1 - acc: the ratio of what the player lost to what the
+//   model predicted. Less the average of the player's group: how far off the model usually is for that player.
+// - A map's error is the average of its scores', on maps with MinMapScores of them, then the RMS over the maps.
 //
-// The averages over all maps hide what changes: a new model that fixes acc and extreme maps and leaves the rest alone has
-// the same mean. The report is by kind of map, with a paired bootstrap of each model against the first one for each of them.
+// The result is a share of the lost acc (2.5%: a map that costs 2 points is predicted about 1.95 or 2.05). The groups'
+// averages take out any error shared by all maps, so it doesn't show a model too high or too low on all maps alike. Even
+// a perfect model gets the noise floor: each map only has so many scores (the average's standard error, reported).
+//
+// The averages over all maps hide what changes: the report is also by kind of map, with a paired bootstrap of each model
+// against the first one.
 public static class AccAiEvaluation
 {
     public const string CsvFile = "accai-eval.csv";
 
-    // The Acc AI's training target: the average of a map's top 50 replays
+    private const int MinGroupScores = 3;
+    private const int MinMapScores = 8;
+    // A map's top 50 acc, only to sort maps into the slices by acc
     private const int TopScores = 50;
-    // Scores under this accuracy are left out of the player skill fit: barely passed, they say more about the player
-    private const float MinAcc = 0.8f;
-    private const int MinPlayerScores = 30;
-    private const int MinItemScores = 10;
-    private const int Iterations = 60;
-    // Underperformed maps: the players of their top 50 are this share of the maps' weakest (their top 50 is lower than the
-    // map deserves: the best players haven't played it)
-    private const double UnderperformedShare = 0.10;
+    // Scores at 99.99% and up are left out: their lost acc is mostly rounding
+    private const double MaxAcc = 0.9999;
     private const int Resamples = 1000;
 
-    // Modifiers that hardly change the accuracy. Scores with any other or with a speed modifier are left out.
-    private static readonly HashSet<string> Harmless = new() { "NO", "NB" };
+    // Modifiers that hardly change the accuracy (NF, NO, NB: not with a full combo). Scores with any other are left out.
+    private static readonly HashSet<string> Harmless = new() { "NF", "NO", "NB", "BE", "IF" };
 
-    private record ScoreRow(string PlayerId, string LeaderboardId, float Accuracy, string? Modifiers);
+    private record ScoreRow(string PlayerId, string LeaderboardId, float Accuracy, string? Modifiers, bool FC, int Timepost);
     private record MapInfo(string Id, string Name, string Difficulty, string Mode, string? Type, float Pass, int Notes, float Multi);
     private record Model(string Name, Dictionary<string, double> Predicted, Dictionary<string, double> LogReweight);
 
-    // A map of the evaluation: the average acc of its top 50, and how strong its top 50's players are
-    private record Target(string Id, double Acc, double Strength);
+    // A map of the evaluation. Acc: the average acc of its kept scores, TopAcc: of its top 50 nomod (NaN with fewer players).
+    // Errors: each model's map error. Noise: the standard error of a map's average, the same for every model nearly.
+    private record Target(string Id, int Scores, double Acc, double TopAcc, double[] Errors, double Noise);
 
     public static async Task Run(string webRoot, IReadOnlyList<string> databases)
     {
@@ -49,7 +51,7 @@ public static class AccAiEvaluation
         using (var db = await Databases.OpenReadOnlyAsync(databases[0]))
         {
             scores = await db.Scores.AsNoTracking()
-                .Select(s => new ScoreRow(s.PlayerId, s.LeaderboardId, s.Accuracy, s.Modifiers)).ToListAsync();
+                .Select(s => new ScoreRow(s.PlayerId, s.LeaderboardId, s.Accuracy, s.Modifiers, s.FC, s.Timepost)).ToListAsync();
             maps = (await db.Leaderboards.AsNoTracking()
                 .Select(l => new { l.Id, l.Name, l.DifficultyName, l.ModeName, l.MapType, l.PassRating, l.NoteCount, l.MultiPercentage }).ToListAsync())
                 .ToDictionary(l => l.Id, l => new MapInfo(l.Id, l.Name, l.DifficultyName, l.ModeName, l.MapType, l.PassRating, l.NoteCount, l.MultiPercentage));
@@ -66,22 +68,23 @@ public static class AccAiEvaluation
             }
             var leaderboards = await db.Leaderboards.AsNoTracking()
                 .Select(l => new { l.Id, l.PredictedAcc, l.AccReweight, l.NoteCount }).ToListAsync();
-            var predicted = leaderboards.Where(l => l.PredictedAcc > 0 && l.NoteCount > 0).ToList();
+            var predicted = leaderboards.Where(l => l.PredictedAcc > 0 && l.PredictedAcc < 1 && l.NoteCount > 0).ToList();
             models.Add(new Model(Path.GetFileNameWithoutExtension(path),
                 predicted.ToDictionary(l => l.Id, l => (double)l.PredictedAcc),
                 leaderboards.Where(l => l.AccReweight > 0).ToDictionary(l => l.Id, l => Math.Log(l.AccReweight))));
         }
 
         var nomod = scores.Where(s => IsNomod(s.Modifiers) && s.Accuracy > 0 && s.Accuracy <= 1).ToList();
-        var skills = PlayerSkills(nomod);
-        var (targets, tooFew, underperformed) = Targets(nomod, skills, maps);
-        Console.WriteLine($"{targets.Count} maps with {TopScores} nomod scores ({tooFew} with fewer left out, {underperformed} underperformed left out)");
+        var topAcc = TopAccs(nomod);
+        var (targets, kept, groups) = Targets(nomod, maps, models, topAcc);
+        Console.WriteLine($"{kept} scores without misses in {groups} player quarters, {targets.Count} maps with {MinMapScores} of them");
 
         var report = new StringBuilder();
-        report.AppendLine($"Nomod: the average acc of each map's top {TopScores} (best score per player). Left out: {tooFew} maps with fewer than "
-            + $"{TopScores} players, {underperformed} underperformed (their top {TopScores}'s players the weakest {UnderperformedShare:P0}).");
-        report.AppendLine("Error = ln(1 - predicted) - ln(1 - top 50), x100: % of the lost acc. Less each model's offset over all the maps.");
-        report.AppendLine("Bias > 0: the model expects more lost acc than players have (acc overweighted), < 0: less (underweighted).");
+        report.AppendLine($"Nomod scores without misses, under {MaxAcc:P2}: {kept} in {groups} groups of a player's scores in a calendar quarter "
+            + $"(at least {MinGroupScores}), on {targets.Count} maps with at least {MinMapScores} of them.");
+        report.AppendLine("Score error = ln(lost acc) - ln(predicted lost acc), less its group's average. Map error = its scores' average. x100: % of the lost acc.");
+        report.AppendLine("Bias > 0: the model expects more lost acc than players have, compared to the other maps (acc overweighted), < 0: less.");
+        report.AppendLine("Noise: what a perfect model would still get, from each map's number of scores. Above noise = sqrt(RMSE^2 - noise^2).");
         Report(report, targets, maps, models);
         ReportReweight(report, targets, maps, models);
         Console.Write(report.ToString());
@@ -95,68 +98,68 @@ public static class AccAiEvaluation
     private static bool IsNomod(string? modifiers) => string.IsNullOrEmpty(modifiers)
         || modifiers.ToUpperInvariant().Split(',', StringSplitOptions.RemoveEmptyEntries).All(Harmless.Contains);
 
-    // ---- Targets --------------------------------------------------------------------------------------------------------
-
-    // Each player's acc skill: acc = skill + map difficulty, least squares by alternating means, on the scores above MinAcc of
-    // the players with MinPlayerScores of them. Only to tell which maps' top 50 is made of weaker players.
-    private static Dictionary<string, double> PlayerSkills(List<ScoreRow> scores)
+    // The calendar quarter of a score, UTC
+    private static int Quarter(int timepost)
     {
-        var kept = scores.Where(s => s.Accuracy >= MinAcc).ToList();
-        for (int round = 0; round < 2; round++)
-        {
-            var players = kept.GroupBy(s => s.PlayerId).Where(g => g.Count() >= MinPlayerScores).Select(g => g.Key).ToHashSet();
-            kept = kept.Where(s => players.Contains(s.PlayerId)).ToList();
-            var items = kept.GroupBy(s => s.LeaderboardId).Where(g => g.Count() >= MinItemScores).Select(g => g.Key).ToHashSet();
-            kept = kept.Where(s => items.Contains(s.LeaderboardId)).ToList();
-        }
-        var skill = kept.Select(s => s.PlayerId).Distinct().ToDictionary(p => p, _ => 0.0);
-        var difficulty = kept.Select(s => s.LeaderboardId).Distinct().ToDictionary(m => m, _ => 0.0);
-        var byMap = kept.GroupBy(s => s.LeaderboardId).ToList();
-        var byPlayer = kept.GroupBy(s => s.PlayerId).ToList();
-        for (int iteration = 0; iteration < Iterations; iteration++)
-        {
-            foreach (var g in byMap) difficulty[g.Key] = g.Average(s => s.Accuracy - skill[s.PlayerId]);
-            foreach (var g in byPlayer) skill[g.Key] = g.Average(s => s.Accuracy - difficulty[s.LeaderboardId]);
-        }
-        return skill;
+        var date = DateTimeOffset.FromUnixTimeSeconds(timepost).UtcDateTime;
+        return date.Year * 4 + (date.Month - 1) / 3;
     }
 
-    private static (List<Target> Targets, int TooFew, int Underperformed) Targets(List<ScoreRow> scores,
-        Dictionary<string, double> skills, Dictionary<string, MapInfo> maps)
+    // ---- Targets --------------------------------------------------------------------------------------------------------
+
+    // The average acc of each map's top 50 nomod scores (best per player), for the slices by acc only
+    private static Dictionary<string, double> TopAccs(List<ScoreRow> scores) => scores.GroupBy(s => s.LeaderboardId)
+        .Select(g => (g.Key, Top: g.GroupBy(s => s.PlayerId).Select(p => p.Max(s => s.Accuracy)).OrderDescending().Take(TopScores).ToList()))
+        .Where(m => m.Top.Count >= TopScores)
+        .ToDictionary(m => m.Key, m => m.Top.Average(a => (double)a));
+
+    private static (List<Target> Targets, int Kept, int Groups) Targets(List<ScoreRow> scores, Dictionary<string, MapInfo> maps,
+        List<Model> models, Dictionary<string, double> topAcc)
     {
-        var all = new List<Target>();
-        int tooFew = 0;
-        foreach (var g in scores.GroupBy(s => s.LeaderboardId))
+        // Every model sees the same scores: on the maps they all predict
+        var usable = scores.Where(s => s.FC && s.Accuracy < MaxAcc && maps.ContainsKey(s.LeaderboardId)
+            && models.All(m => m.Predicted.ContainsKey(s.LeaderboardId))).ToList();
+        var grouped = usable.GroupBy(s => (s.PlayerId, Quarter(s.Timepost))).Where(g => g.Count() >= MinGroupScores).ToList();
+
+        // Each score's error for each model, less its group's average
+        var residuals = new List<(string Map, double Acc, double[] Errors)>();
+        foreach (var group in grouped)
         {
-            if (!maps.ContainsKey(g.Key)) continue;
-            // A player's best score on the map
-            var top = g.GroupBy(s => s.PlayerId).Select(p => p.MaxBy(s => s.Accuracy)!).OrderByDescending(s => s.Accuracy).Take(TopScores).ToList();
-            if (top.Count < TopScores)
+            var rows = group.ToList();
+            var errors = models.Select(m => rows.Select(s => LogLost(s.Accuracy) - LogLost(m.Predicted[s.LeaderboardId])).ToArray()).ToArray();
+            var offsets = errors.Select(e => e.Average()).ToArray();
+            for (int i = 0; i < rows.Count; i++)
             {
-                tooFew++;
-                continue;
+                residuals.Add((rows[i].LeaderboardId, rows[i].Accuracy, errors.Select((e, m) => e[i] - offsets[m]).ToArray()));
             }
-            var known = top.Where(s => skills.ContainsKey(s.PlayerId)).Select(s => skills[s.PlayerId]).ToList();
-            all.Add(new Target(g.Key, top.Average(s => (double)s.Accuracy), known.Count > 0 ? known.Average() : double.NegativeInfinity));
         }
-        var strengths = all.Select(t => t.Strength).Order().ToList();
-        double threshold = strengths[(int)(strengths.Count * UnderperformedShare)];
-        var kept = all.Where(t => t.Strength >= threshold).ToList();
-        return (kept, tooFew, all.Count - kept.Count);
+
+        var targets = new List<Target>();
+        foreach (var g in residuals.GroupBy(r => r.Map))
+        {
+            var rows = g.ToList();
+            if (rows.Count < MinMapScores) continue;
+            var means = Enumerable.Range(0, models.Count).Select(m => rows.Average(r => r.Errors[m])).ToArray();
+            // The standard error of the first model's average: the residuals' spread is the players', nearly the same for every model
+            double variance = rows.Sum(r => Math.Pow(r.Errors[0] - means[0], 2)) / (rows.Count - 1);
+            targets.Add(new Target(g.Key, rows.Count, rows.Average(r => r.Acc), topAcc.GetValueOrDefault(g.Key, double.NaN),
+                means, Math.Sqrt(variance / rows.Count)));
+        }
+        return (targets, grouped.Sum(g => g.Count()), grouped.Count);
     }
 
     // ---- Report ---------------------------------------------------------------------------------------------------------
 
     private static double LogLost(double acc) => Math.Log(Math.Max(1e-6, 1 - acc));
 
-    // The kinds of maps the report is by
+    // The kinds of maps the report is by. The acc slices are by the map's top 50 acc (maps with fewer players in none).
     private static List<(string Label, Func<MapInfo, Target, bool> Filter)> Slices() => new()
     {
         ("all", (_, _) => true),
-        ("true acc >= 99%", (_, t) => t.Acc >= 0.99),
-        ("true acc 98-99%", (_, t) => t.Acc is >= 0.98 and < 0.99),
-        ("true acc 96.5-98%", (_, t) => t.Acc is >= 0.965 and < 0.98),
-        ("true acc < 96.5% (extreme)", (_, t) => t.Acc < 0.965),
+        ("top 50 acc >= 99%", (_, t) => t.TopAcc >= 0.99),
+        ("top 50 acc 98-99%", (_, t) => t.TopAcc is >= 0.98 and < 0.99),
+        ("top 50 acc 96.5-98%", (_, t) => t.TopAcc is >= 0.965 and < 0.98),
+        ("top 50 acc < 96.5% (extreme)", (_, t) => t.TopAcc < 0.965),
         ("type acc", (m, _) => m.Type == "acc"),
         ("type tech", (m, _) => m.Type == "tech"),
         ("type midspeed", (m, _) => m.Type == "midspeed"),
@@ -170,51 +173,48 @@ public static class AccAiEvaluation
         ("notes 300-800", (m, _) => m.Notes is >= 300 and < 800),
         ("notes 800-1500", (m, _) => m.Notes is >= 800 and < 1500),
         ("notes >= 1500", (m, _) => m.Notes >= 1500),
-        ("acc >= 99% and notes < 300", (m, t) => t.Acc >= 0.99 && m.Notes < 300),
+        ("top 50 acc >= 99% and notes < 300", (m, t) => t.TopAcc >= 0.99 && m.Notes < 300),
     };
 
     private static void Report(StringBuilder report, List<Target> targets, Dictionary<string, MapInfo> maps, List<Model> models)
     {
-        var predicted = models.Select(m => m.Predicted).ToList();
-        // The maps every model predicts
-        var used = targets.Where(t => predicted.All(p => p.ContainsKey(t.Id))).ToList();
-        // Each model's error of each map, ln(1 - predicted) - ln(1 - top 50), less the model's offset over all the maps
-        var raw = predicted.Select(p => used.Select(t => LogLost(p[t.Id]) - LogLost(t.Acc)).ToArray()).ToArray();
-        var offsets = raw.Select(e => e.Average()).ToArray();
-        var errors = raw.Select((e, m) => e.Select(x => x - offsets[m]).ToArray()).ToArray();
-
         report.AppendLine();
-        report.AppendLine($"==== Predicted acc, {used.Count} maps");
+        report.AppendLine($"==== Map error, {targets.Count} maps, {targets.Sum(t => t.Scores)} scores");
         Row(report, "", models.Select(m => m.Name));
-        Row(report, "  offset (predicted vs top 50)", offsets.Select(o => Signed(o * 100)));
-        Row(report, "  slope ln lost top 50 / ln lost predicted", predicted.Select(p => Format(Slope(used.Select(t => LogLost(p[t.Id])).ToArray(), used.Select(t => LogLost(t.Acc)).ToArray()), "0.000")));
-        Row(report, "  Spearman", predicted.Select(p => Format(Spearman(used.Select(t => p[t.Id]).ToArray(), used.Select(t => t.Acc).ToArray()), "0.0000")));
+        Row(report, "  RMSE", models.Select((_, m) => Format(Rms(targets.Select(t => t.Errors[m])) * 100, "0.00")));
+        Row(report, "  noise", models.Select(_ => Format(Math.Sqrt(targets.Average(t => t.Noise * t.Noise)) * 100, "0.00")));
+        Row(report, "  above noise", models.Select((_, m) => Format(AboveNoise(targets, m) * 100, "0.00")));
+        Row(report, "  mean |error|", models.Select((_, m) => Format(targets.Average(t => Math.Abs(t.Errors[m])) * 100, "0.00")));
         report.AppendLine();
-        report.AppendLine($"By kind of map: RMSE / bias, then each model's RMSE - {models[0].Name}'s, mean [95%] on the same resampled maps (paired).");
+        report.AppendLine($"By kind of map: RMSE / bias, noise, then each model's RMSE - {models[0].Name}'s, mean [95%] on the same resampled maps (paired).");
         report.AppendLine("An interval without 0 is a real difference. Negative = better than the first.");
-        Row(report, "", models.Select(m => m.Name).Concat(models.Skip(1).Select(m => "vs first: " + m.Name)), 44);
+        Row(report, "", models.Select(m => m.Name).Append("noise").Concat(models.Skip(1).Select(m => "vs first: " + m.Name)), 34);
 
         var random = new Random(1);
         foreach (var (label, filter) in Slices())
         {
-            var index = Enumerable.Range(0, used.Count).Where(i => filter(maps[used[i].Id], used[i])).ToArray();
-            if (index.Length < 5) continue;
-            var cells = errors.Select(e => $"{Format(Rms(index.Select(i => e[i])) * 100, "0.00")} / {Signed(index.Average(i => e[i]) * 100)}").ToList();
+            var slice = targets.Where(t => filter(maps[t.Id], t)).ToArray();
+            if (slice.Length < 5) continue;
+            var cells = models.Select((_, m) => $"{Format(Rms(slice.Select(t => t.Errors[m])) * 100, "0.00")} / {Signed(slice.Average(t => t.Errors[m]) * 100)}").ToList();
+            cells.Add(Format(Math.Sqrt(slice.Average(t => t.Noise * t.Noise)) * 100, "0.00"));
             for (int m = 1; m < models.Count; m++)
             {
                 var differences = new double[Resamples];
-                var sample = new int[index.Length];
+                var sample = new Target[slice.Length];
                 for (int r = 0; r < Resamples; r++)
                 {
-                    for (int k = 0; k < sample.Length; k++) sample[k] = index[random.Next(index.Length)];
-                    differences[r] = (Rms(sample.Select(i => errors[m][i])) - Rms(sample.Select(i => errors[0][i]))) * 100;
+                    for (int k = 0; k < sample.Length; k++) sample[k] = slice[random.Next(slice.Length)];
+                    differences[r] = (Rms(sample.Select(t => t.Errors[m])) - Rms(sample.Select(t => t.Errors[0]))) * 100;
                 }
                 Array.Sort(differences);
                 cells.Add($"{Signed(differences.Average())} [{Signed(differences[(int)(Resamples * 0.025)])}, {Signed(differences[(int)(Resamples * 0.975) - 1])}]");
             }
-            Row(report, $"  {label} ({index.Length})", cells, 44);
+            Row(report, $"  {label} ({slice.Length})", cells, 34);
         }
     }
+
+    private static double AboveNoise(List<Target> targets, int model) =>
+        Math.Sqrt(Math.Max(0, targets.Average(t => t.Errors[model] * t.Errors[model] - t.Noise * t.Noise)));
 
     // The acc reweighter's multipliers by kind of map: what it had to correct. > 0: it raised the maps' acc rating (the Acc
     // AI underweighted them). Its average over all the maps says little: most maps stay about the same.
@@ -250,51 +250,22 @@ public static class AccAiEvaluation
 
     private static double Rms(IEnumerable<double> values) => Math.Sqrt(values.Average(v => v * v));
 
-    // Least squares slope of y on x
-    private static double Slope(double[] x, double[] y)
-    {
-        double mx = x.Average(), my = y.Average();
-        return x.Zip(y, (a, b) => (a - mx) * (b - my)).Sum() / x.Sum(a => (a - mx) * (a - mx));
-    }
-
-    private static double Pearson(double[] x, double[] y)
-    {
-        double mx = x.Average(), my = y.Average();
-        double sxy = x.Zip(y, (a, b) => (a - mx) * (b - my)).Sum();
-        return sxy / Math.Sqrt(x.Sum(a => (a - mx) * (a - mx)) * y.Sum(b => (b - my) * (b - my)));
-    }
-
-    private static double Spearman(double[] x, double[] y) => Pearson(Ranks(x), Ranks(y));
-
-    // Ranks from 1, ties given their average rank
-    private static double[] Ranks(double[] values)
-    {
-        var order = Enumerable.Range(0, values.Length).OrderBy(i => values[i]).ToArray();
-        var ranks = new double[values.Length];
-        for (int start = 0; start < order.Length;)
-        {
-            int end = start;
-            while (end + 1 < order.Length && values[order[end + 1]] == values[order[start]]) end++;
-            for (int k = start; k <= end; k++) ranks[order[k]] = (start + end) / 2.0 + 1;
-            start = end + 1;
-        }
-        return ranks;
-    }
-
     // ---- Per map --------------------------------------------------------------------------------------------------------
 
     private static string Csv(List<Target> targets, Dictionary<string, MapInfo> maps, List<Model> models)
     {
         var csv = new StringBuilder();
-        csv.AppendLine($"id,name,difficulty,mode,type,pass,notes,multi_swing_share,top{TopScores}_acc,top{TopScores}_strength"
-            + string.Concat(models.Select(m => $",predicted_{m.Name}")) + string.Concat(models.Select(m => $",reweight_{m.Name}")));
+        csv.AppendLine($"id,name,difficulty,mode,type,pass,notes,multi_swing_share,top{TopScores}_acc,scores,scores_acc,noise"
+            + string.Concat(models.Select(m => $",predicted_{m.Name}")) + string.Concat(models.Select(m => $",error_{m.Name}"))
+            + string.Concat(models.Select(m => $",reweight_{m.Name}")));
         string Quote(string text) => "\"" + text.Replace("\"", "\"\"") + "\"";
         string Number(double value) => double.IsNaN(value) ? "" : value.ToString("0.#####", CultureInfo.InvariantCulture);
         foreach (var t in targets)
         {
             var map = maps[t.Id];
-            csv.Append($"{t.Id},{Quote(map.Name)},{map.Difficulty},{map.Mode},{map.Type},{Number(map.Pass)},{map.Notes},{Number(map.Multi)},{Number(t.Acc)},{Number(t.Strength)}");
+            csv.Append($"{t.Id},{Quote(map.Name)},{map.Difficulty},{map.Mode},{map.Type},{Number(map.Pass)},{map.Notes},{Number(map.Multi)},{Number(t.TopAcc)},{t.Scores},{Number(t.Acc)},{Number(t.Noise)}");
             foreach (var model in models) csv.Append(',').Append(model.Predicted.TryGetValue(t.Id, out double p) ? Number(p) : "");
+            foreach (var error in t.Errors) csv.Append(',').Append(Number(error));
             foreach (var model in models) csv.Append(',').Append(model.LogReweight.TryGetValue(t.Id, out double r) ? Number(Math.Exp(r)) : "");
             csv.AppendLine();
         }
