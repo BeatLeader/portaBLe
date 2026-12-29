@@ -7,14 +7,14 @@
       "Description": "Fresh BeatLeader dump of 2026-12-19, rated, reweighted and rescored"
     },
     {
-      "Name": "New Acc AI",
-      "FileName": "db-20261228063438-3849.db",
-      "Description": "New Acc AI (model_sleep_bl_new), speed weighted tech (each swing's tech x (1 - e^(-swings per second / 8))^2, no pass factor) and a top bonus for acc maps (up to +8% acc pp above the predicted acc, 6-7.5+ stars). Retuned for the new Acc AI: easy map correction (98.8-99.62% predicted acc), hard map slope 0.6 -> 0.15, OneSaber effective acc +0.7 points (Wheels on the Bus Easy OneSaber 653 -> 585). Quiet Water Easy 100% = 597pp. Against Easy top v3: kinds within about 2.5% (tech-heavy -2.9% -> -0.3%), ranks 1000-20000 with a #1 under 4 stars 68 -> 71, but 8 plays above 800pp (3), top play 823, lower progression above rank 20,000 (0.477 -> 0.439). Not reweighted."
+      "Name": "No corrections",
+      "FileName": "db-20261229000009-8867.db",
+      "Description": "New Acc AI with only the Analyzer's corrections, the slider tilt and the speed blend's few notes part (faster modifiers only; SS no longer pulled toward nomod). Removed: the acc rating corrections (easy maps, hard map slope, acc map top bonus, hit distance, ebpm), the curve shape settings and the low-star speed blend. Acc curve top above 99.75% halved (Curve.TopScale 0.5): Quiet Water Easy 100% = 606pp. Against Fewer corrections: elite score flat within +2.2% from 8 to 13 stars (13+ +3.9%, was +9.8%), 6 plays above 800pp, top play 865 (Let Mom Sleep SF); stars 6-10% lower. Not reweighted."
     },
     {
-      "Name": "New Acc AI AR",
-      "FileName": "db-20261228063530-7493.db",
-      "Description": "New Acc AI (model_sleep_bl_new), speed weighted tech (each swing's tech x (1 - e^(-swings per second / 8))^2, no pass factor) and a top bonus for acc maps (up to +8% acc pp above the predicted acc, 6-7.5+ stars). Retuned for the new Acc AI: easy map correction (98.8-99.62% predicted acc), hard map slope 0.6 -> 0.15, OneSaber effective acc +0.7 points (Wheels on the Bus Easy OneSaber 653 -> 585). Quiet Water Easy 100% = 597pp. Against Easy top v3 AR: kinds within 2.5% (tech-heavy -3.2% -> -0.3%), ranks 1000-20000 with a #1 under 4 stars 86 -> 87, but 9 plays above 800pp (4), top play 832 (812), lower progression above rank 20,000 (0.436 -> 0.400). Acc reweighted and rescored."
+      "Name": "No corrections AR",
+      "FileName": "db-20261229000054-1766.db",
+      "Description": "New Acc AI with only the Analyzer's corrections, the slider tilt and the speed blend's few notes part (faster modifiers only; SS no longer pulled toward nomod). Removed: the acc rating corrections (easy maps, hard map slope, acc map top bonus, hit distance, ebpm), the curve shape settings and the low-star speed blend. Acc curve top above 99.75% halved (Curve.TopScale 0.5): Quiet Water Easy 100% = 606pp. Against Fewer corrections: elite score flat within +2.2% from 8 to 13 stars (13+ +3.9%, was +9.8%), 6 plays above 800pp, top play 865 (Let Mom Sleep SF); stars 6-10% lower. Acc reweighted and rescored: 852pp top play, 8 plays above 800pp, Quiet Water Easy 606pp."
     }
   ]
 }

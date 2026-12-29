@@ -9,9 +9,126 @@ validate constants. The one exception is the acc reweighter (below), the only to
 ## Acc AI model_sleep_bl_new (dev-cleanup)
 
 - The built-in Acc AI (`RatingAPI/model_sleep_bl.onnx`) is now `model_sleep_bl_new.onnx`. The previous one is
-  `model_sleep_bl_win32_alibi_final_longmapfix.onnx`. `accaieval` against it, on the top 50 of 3,574 maps: error 17.75 -> 16.34
-  (paired [-1.62, -1.21]), slope 0.928 -> 0.993, Spearman 0.892 -> 0.907, better on every kind of map but those whose top 50
-  get 99%+ (39 maps, +7.3: it predicts them lower than players get).
+  `model_sleep_bl_win32_alibi_final_longmapfix.onnx`. `accaieval` against it (`exp-accai-old` / `exp-accai-new`), on the scores
+  without misses of 3,868 maps: map error 7.19% -> 5.00% of the lost acc (paired [-2.43, -1.95], noise floor 1.25%), better on
+  every kind of map, most on those whose top 50 get 99%+ (45 maps, 31.5% -> 19.6%) and under 150 notes (20.0% -> 14.0%). Tech
+  (-0.35, [-0.87, +0.20]) and the 23 extreme maps are about the same. Both still expect more lost acc on the 99%+ maps than
+  players have (bias +27% / +16%).
+- `Tech.LinearWeight` 0.1 (new): linear swings (straight back along the previous swing, after a linear one) keep 10% of their
+  wrist work. A stream holds the wrist at one angle, but its small strain (a vertical swing is 22.5 degrees off the neutral
+  angle) times the speed weight made 76-81% of the tech of fast linear maps: Saw-Saw. ExpertPlus 3.36 -> 7.75 (extreme), 414
+  PER SPEED 3.44 -> 7.29. Rerated (`exp-lin-w01`, tech level matched again: x 1.15, Tech.Scale 22 -> 25.3): Saw-Saw. 3.22 (speed), 414 PER SPEED 2.65,
+  Childchewer 7.06 -> 4.56, Thunder 8.20 -> 9.39, QUEEN 7.61 -> 8.75; kinds' mean gap 1.32 -> 1.26, 6-13 star ceiling 1.33% ->
+  1.32%, ranks 1000-20000 with a #1 under 4 stars 71 -> 67, Quiet Water 597. Worse: progression of the top 100 0.507 -> 0.476
+  (mean 0.529 -> 0.522). Weights 0.5 / 0.25 / 0 left Saw-Saw at 5.38 / 4.06 / 2.69 (`exp-lin-w05`, `-w025`, `-w0`).
+- Corrections checked again, each turned off on its own against a rerate with the current code (`exp-corr-base`, `exp-corr-*`,
+  `sweep-tech/corr.sh`). Still needed: hard map, easy map, OneSaber, hit distance, high ebpm and hard swing (acc rating); slider
+  tilt (20-40% slider maps +4.7% without it), easy top, easy lift, low note, very low note and short map (curves); pass acc, mid
+  star top (6-13 star ceiling 3.71% without it), acc map top bonus, pass top, low star bonus and acc curve power (pp formula);
+  speed blend, one hand nerf, linear pass bonus and sustained jumps (Godspeed Expert above its Expert+ again without it).
+- Removed: the high pass acc correction (its 20 maps +0.8% -> -0.6%, kinds' mean gap 1.23 -> 1.12 without it), the high tech
+  acc correction and the top multiplier's tech part (both already 0), and the tech pp top compression (`TechTopKnee` /
+  `TechTopSlope`; tech pp is `TechWeight` x tech). All together (`exp-corr-final`): kinds' mean gap 1.23 -> 1.16, progression
+  0.522 -> 0.532 (top 100 0.476 -> 0.508), 6-13 star ceiling 1.32% -> 1.36%, nearly unused maps 30 -> 26, Quiet Water 597.
+  Worse: plays above 800pp 7 -> 9 (top play 827 -> 841), pass 14.5+ maps +0.8% -> -1.4% (20 maps), OneSaber in top 10s
+  2,037 -> 2,399 (p99 1.078 -> 1.090).
+- `Tech.Power` / `Tech.Pivot` (new, off): the tech as Pivot x (tech / Pivot)^Power. 0.8 around 6 (`exp-curve-p08`): median 3.94
+  -> 4.28, top 23.7 -> 18.0, as the pass factor's ratings (4.28, 17.4); with the tech pp refitted to keep each map's tech pp
+  (`exp-curve-p08pp`) kinds' mean gap 1.26 -> 1.14, without it 1.36 and progression 0.522 -> 0.511.
+- `PassRating.OneHandNerf` and `LinearBonusSlope` are settings (`Pass.*`).
+- Smoother pp curves (each map's pp by acc, scanned every 0.05% from 88% for slope breaks): no jumps before or after, but
+  - slider tilt: `distance = SliderTiltRange x tanh(acc - predicted acc / SliderTiltRange)` instead of a clamp at +-1.5 points
+    (the slope changed by up to x1.80 there on slider-heavy maps);
+  - pass acc multiplier: its 0.8 floor rounded over `PassAccFloorWidth` 0.1 (x1.61 -> x1.07, at 88-94% on most maps);
+  - curves stored every 0.1% below 95% instead of 0.5% (x1.57 -> x1.23; databases about 70 MB larger);
+  - `CurveRow.IsDefault` checks C: the 95.5% row differs from the default only by C, so the 6 maps predicted under it got the
+    base table with straight lines (steps of x1.4-1.6 at 99.25 / 99.5 / 99.75%; their stars move by 0.01);
+  - easy lift from `EasyLiftBelow` 0.25 points under the predicted acc (x1.31 -> x1.07). Ranks 1000-20000 with a #1 under 4 stars
+    66 -> 72; starting at the predicted acc with a wider range brought the 3-4.5 star dip back (p99 599 -> 576).
+  Together (`exp-smooth-below0.0025`): kinds' mean gap 1.16 -> 1.03, progression 0.532 -> 0.533, 6-13 star ceiling 1.36% ->
+  1.44%, 8 plays above 800pp (top 839), Quiet Water 597. Left: the top of the ~96% predicted maps bends at 99.5-99.7% (up to
+  x1.65, where the shaped curve meets the base), far above any score on them.
+- Most corrections removed, to start again from the bare formula and fix only what's shown to be wrong. Kept: the Analyzer's (one
+  hand nerf, linear pass bonus, sustained jumps, linear tech weight), the slider tilt and the speed blend (its few notes part now
+  has its own `SpeedBlend.FewNotesStart` 450). Removed: the effective acc corrections (hard map, easy map, OneSaber, hit
+  distance, high ebpm) and the hard swing multiplier (acc rating = Scale / base curve(predicted acc + Offset)); the curve table
+  (every map gets the base curve, with the slider tilt), easy top, easy lift, low note, very low note and short map nerfs; pass
+  acc, pass top, acc curve power, mid star top, acc map top bonus, high star taper and low star bonus (pp = (pass + acc + tech pp)
+  x PpMultiplier, stars = pp at 96% / StarDivisor). The tuner's `EbpmSlope` and the `ppshape` command went with them; the Curve
+  Explorer only shows the base curve and slider tilt now. Against `exp-cache2` (the code before, `exp-nocorr`): the balance
+  tuner's worth targets are all within 0.01 without retuning (pass slope +0.002, tech slope +0.006, predicted acc gap +0.004,
+  400+ ebpm gap -0.005; only OneSaber is off, which the next Acc AI fixes), worth by kind of map within +-1.7%. Worse on the
+  balance goals: kinds' mean gap 1.03 -> 2.43 (acc-heavy -4.2%, fast +3.6%), Quiet Water 597 -> 687, ranks 1000-20000 with a #1
+  under 4 stars 72 -> 83, stars 6-10% lower. Plays above 800pp 8 -> 9.
+- The Balance Goals' star ceiling (top 10 players' best 10 plays in each star range) grows with the number of maps in the range:
+  cut to 60 random maps in every range (`sweep-tech/ceiling.py`), the code before went from 595pp at 3-4 stars to 708 at 12-13
+  (+19%), where the full ranges looked flat (1.44% from 6 to 13). Its 400-600 map ranges get +80-100pp from their count alone, the
+  80 maps of 12-13 stars +6. The corrections that flattened it paid the high star ranges, which have few maps, more per map.
+- The Balance Goals page explains each goal in plain words and judges it Good / Watch / Off (docs/balance-goals.md, "Verdicts"),
+  with a summary at the top, the two databases in their own columns, and the details (least used maps, rank ranges, worst maps)
+  folded away.
+- Balance Goals: goal 5, each map's curve (`Balance/CurveCheck.cs`, docs/balance-goals.md): the top 1000 players' top acc against
+  the predicted acc (level), and worth by rank range (shape). The star ceiling also with 40 random maps per range. First results,
+  `exp-cache2` / `exp-nocorr`: top players 0.5 / 1.1 points short of the prediction at 12-13 stars and on maps predicted under
+  96%; slider-heavy maps (share 0.3+) pay ranks 1-1000 3.4% / 5.0% less than ranks 1001-20000 against maps of their stars, and
+  maps under 150 notes 3.4% / 2.5% less; no kind of map or predicted acc range is off in shape. Ceilings at 40 maps rise with
+  the stars, -13% at 4-5 to +8.5% at 12-13 against 6-13 (code before).
+- `sweep-tech/simulate.py`: what top players' scores on the hardest maps should be from each one's own trend (75th percentile
+  acc by predicted acc, a line, stable players only). Its error where the scores are mature (extrapolated half a point): -0.2 to
+  -0.3 points. Under 96% predicted, players are 1.0 point under their trend (best scores -0.7 at 12-13 stars, -1.6 at 13-14), and
+  their trends put the best scores 0.5-1.1 points above the prediction there. Not settled whether it's the scores or the maps:
+  around 11 stars the gap doesn't close with map age, and under 96% there are too few maps to tell.
+- Balance Goals, goal 7: the Acc AI's modifier predictions and the modifiers' share of the very top plays. "No corrections"
+  (`db-20261228175819-8313`): the pp of modifier plays is computed right (their own ratings only), and they pay less than nomod on
+  average (the top 1000's best FS / SF play 12-39% under the best nomod one on the same map), but the top players lose 2-4 times
+  the acc the Acc AI predicts (median miss FS -0.7 to -2.4 points, SF -0.5 to -2.3, SS -1.4 to -2.2 where it predicts SS 0.3-0.4
+  easier); part of it is that fewer players pick a modifier. Its modifier predictions are also noisier map to map (99th percentile
+  of worth at 6-10 stars: FS +9.6%, SF +9.9%, nomod +7.1%), so the best players find the maps it rates too hard: Let Mom Sleep Hard
+  SF 98.82% against 98.66% nomod, 865pp against 625. Above 780pp, 13 of 28 plays have a modifier (15% of the top 100 players'
+  plays); SS is 5 of the best 30 for 0.8% of the plays. For the next Acc AI, no correction.
+- `SpeedBlend`: the low-star blend (`MidStars`, `WidthBelow`, `WidthAbove`, `MinShare`, `MaxShare`) removed. The new Acc AI predicts
+  SF only 0.18 points under nomod on maps under 4 stars (x1.07 stars), so it changed little: SF worth under 4 stars -9.3% -> -7.3%,
+  4-6 stars -4.8% -> -2.1%, FS 4-6 stars -1.0% -> +0.1%. Let Mom Sleep SF 849 -> 865. The few-notes blend stays.
+- Balance Goals: goal 8, pass and tech make up for the Acc AI (`CurveCheck.Compensations`). `exp-base2` (no corrections,
+  TopScale 0.5, the SS fix, no low-star blend): against maps predicted within the same half point, the fastest 20% (pass rating)
+  beat the prediction by +0.08 points against all maps, the slowest -0.13, the most technical -0.06, the highest peak ebpm +0.01:
+  the new Acc AI doesn't predict fast or tech maps too easy for the top players. Worth within 2% for every group (pass top /
+  bottom 20%: +1.5 / -1.9% for ranks 1-1000, +0.5 / -0.9% for 1001-20000).
+- `Curve.TopScale` 0.5 by default (Quiet Water 100% 606pp). The Curve Explorer and the leaderboard page draw the scaled base curve.
+- Balance Goals: goal 6 is a flat ceiling from 6 stars, with the ranges under 6 stars below it (stepping stones); 800pp is only
+  shown for reference. Goal 7, speed modifiers (`Balance/SpeedCheck.cs`). `exp-top50ss` (no corrections, TopScale 0.5, the SS fix):
+  FS and SF are within 3% of nomod from 6 stars (FS +0.7 to +2.9%, SF +0.7 to +2.7%), SS -0.5 to -1.1%; under 6 stars they pay less
+  than nomod plays of the same stars: SF -9.3% under 4 (top 1000: -11.7%), -4.8% at 4-6; FS -6.6% under 4. Without the low-star
+  blend (`Speed.MinShare` 1): SF -7.3% / -2.1%, FS -5.6% / +0.1%, so the blend isn't what makes them pay less: the Acc AI itself
+  predicts SF only 0.18 points under nomod on maps under 4 stars (SF stars x1.07), and players lose more. Top 1000: their 5 best
+  modifier plays pay 12-35% less than their 5 best nomod plays on the same maps; FS is 10% of their best 20 plays and 6.7% of all.
+- `SpeedBlend`: the few-notes blend only for faster modifiers (FS, SF). It also pulled SS toward nomod, so SS plays on short
+  maps, which are easier, were paid as nomod ones: Wheels on the Bus (68 notes) SS 828 -> 810pp; SS stars of maps under 450 notes
+  4.27 -> 4.15 on average.
+- `Curve.TopScale` (new, default 1): multiplies the base curve's rise above `Curve.TopFrom` (99.75%). Against `exp-nocorr`:
+  0.75 / 0.5 bring Quiet Water 687 -> 647 / 606 and take RTX 20000 (836, 100% on 20 notes) and Naughty little demon (814,
+  99.87% on 21 notes) out of the plays above 800 (9 -> 7); the elite scores, star ceilings and low-star #1s (83-85) don't move.
+- Balance Goals: goal 6, the star scale (`Balance/EliteCheck.cs`): the elite score, the pp of a score keeping 0.62 of the
+  predicted error (what the world's best plays keep on maps of every stars), by star range. The curve rewards the same
+  outperformance the same way at 7 and 14 stars (x1.3 on the acc pp). "Fewer corrections" (`db-20261228193814-3018`): flat within
+  3% from 8 to 13 stars, 13+ +9.8%: its acc ratings there are 11-13% above the formula's (the corrections still in it), and pass +
+  tech grow to 136. Without the corrections (`exp-nocorr`): 8-13 stars within +2.2%, 13+ +3.9% (4 maps), so no 13+ correction is
+  needed. Its plays above 800pp are speed modifiers (SF Let Mom Sleep 849, FS Come to Life 846, SS Wheels on the Bus 828; error
+  ratios 0.45-0.55) and maps of 20-70 notes played near 100% (RTX 20000 SF 836 at 100%, Naughty little demon 814 at 99.87%).
+- Balance Goals: simulated scores on the hardest maps (`Balance/ScoreSimulation.cs`, docs/balance-goals.md). By calendar quarter
+  (`sweep-tech/simulate2.py`), the shortfall is mostly unpeaked scores: on maps predicted under 96%, scores in their first 3 months
+  are 0.36-0.54 points under the player's trend, at 24+ months +0.07; on 96-96.5% maps the trend is off by -0.11. With the
+  simulated scores (106-107 stable players, 42 maps), the level gap at 12-13 stars -0.47 / -1.11 -> -0.39 / -0.55, 13+ -0.88 -> -0.32,
+  predicted under 96% -0.96 / -0.97 -> -0.36 / -0.37 (`exp-cache2` / `exp-nocorr`). 12-13 stars stays flagged. The star ceiling
+  is unchanged (+8.5% at 12-13).
+- Faster experiments: `rerate` keeps the Analyzer's and the Acc AI's results by map and modifier (`rating-cache/`, keyed by
+  their builds, settings and model): 1:57 -> 0:03 when nothing they depend on changed, the same ratings, scores and balance goals.
+  `quick` on the commands that rescore stores only stars, scores, players, worth and the balance goals (2:30 -> 0:45). A rerate
+  to try a setting takes under a minute. `sweep-tech/report.py` prints every check of databases side by side.
+- `accaieval` now checks the way the models are compared in training: nomod scores without misses, each less the average error
+  of the same player's scores in that calendar quarter (at least 3), averaged per map (at least 8 scores), RMS over the maps,
+  with each kind of map's noise floor. The top 50 it checked against before mixed in how strong each map's players are and when
+  they played it: it had the new model worse on the 99%+ maps (+7.3), where this measure has it much better (-11.9).
 - It predicts the ends lower than the previous one: 99-99.5% maps by up to 0.3 points, under 96.5% by up to 0.4. The settings
   fitted with the previous one paid too much there: mid rank players' best plays went back to 3 star Easy maps (ranks
   1000-20000 with a #1 under 4 stars 68 -> 96) and 13-15 star BE plays reached 858pp (14 plays above 800 against 4).
