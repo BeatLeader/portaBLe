@@ -22,14 +22,13 @@ public static class CurvesRefresh
             var map = counts.GetValueOrDefault(lb.Id) ?? new MapCounts(0, lb.NoteCount, lb.NoteSpan);
             lb.NoteCount = map.NoteCount;
             lb.NoteSpan = (float)map.NoteSpan;
-            List<System.Numerics.Vector2> Curve(double predictedAcc, double speed) =>
-                RatingMath.CurveOf(predictedAcc, map.SliderShare, map.NoteCount, map.NoteSpan / speed);
+            List<System.Numerics.Vector2> Curve(double predictedAcc) => RatingMath.CurveOf(predictedAcc, map.SliderShare);
 
-            lb.Curve = Curve(lb.PredictedAcc, 1);
+            lb.Curve = Curve(lb.PredictedAcc);
             if (lb.ModifiersRating is not ModifiersRating mod) continue;
-            mod.SSCurve = Curve(mod.SSPredictedAcc, 0.85);
-            mod.FSCurve = Curve(mod.FSPredictedAcc, 1.2);
-            mod.SFCurve = Curve(mod.SFPredictedAcc, 1.5);
+            mod.SSCurve = Curve(mod.SSPredictedAcc);
+            mod.FSCurve = Curve(mod.FSPredictedAcc);
+            mod.SFCurve = Curve(mod.SFPredictedAcc);
         }
         await dbContext.SaveChangesAsync();
     }

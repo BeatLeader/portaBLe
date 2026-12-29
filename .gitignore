@@ -17,6 +17,7 @@ wwwroot/Database.*
 /wwwroot/dump.zip
 /azstorage
 maps
+/rating-cache/
 /attempts-*.bin
 /attempts-*.bin.gz
 /_archive/

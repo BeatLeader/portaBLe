@@ -30,7 +30,6 @@ public static class PpCommands
             Argument.Value("acc", "From 0 to 1. 1, 0.995 and 0.99 by default") with { Many = true },
             Argument.Flag("parts", "The acc pp too, without modifiers"),
         }, "What scores at these accuracies pay on every leaderboard (parts: the acc pp too, without modifiers)", ExportPpAt),
-        new("ppshape", new[] { Argument.Database }, "Where the mid star top bonus bends the maps' pp curves", PrintPpShape),
         new("speedstars", new[] { Argument.Database, CsvFile }, "Every leaderboard's stars with each speed modifier, rated again", ExportSpeedStars),
         new("slidershare", new[] { Argument.Database, CsvFile }, "Every leaderboard's share of sliders", ExportSliderShares),
     };
@@ -76,41 +75,6 @@ public static class PpCommands
             AddRow("SF", modifiers.SFStars);
         }
         await Write(args, lines);
-    }
-
-    // Compares the pp from 90 to 100% with and without PpFormula.MidStarTopBonus
-    private static async Task PrintPpShape(CommandArguments args)
-    {
-        using var db = await args.OpenReadOnly();
-        var leaderboards = await db.Leaderboards.Where(l => l.Stars > 0).ToListAsync();
-        float[][] PpCurves() => leaderboards
-            .Select(lb => Enumerable.Range(0, 201).Select(i => RatingMath.PpOf((float)(0.9 + i * 0.0005), "", lb).Pp).ToArray()).ToArray();
-
-        var with = PpCurves();
-        PpFormula.Current.MidStarTopBonus = 0;
-        var without = PpCurves();
-
-        var changed = Enumerable.Range(0, leaderboards.Count).Where(i => !with[i].SequenceEqual(without[i]))
-            .Select(i => (Map: leaderboards[i], Drop: WorstSlopeDrop(with[i]), DropWithout: WorstSlopeDrop(without[i]), Falls: Falls(with[i])))
-            .OrderByDescending(m => m.Drop - m.DropWithout).ToList();
-        Console.WriteLine($"{changed.Count} maps have the bonus. Pp falls somewhere on {changed.Count(m => m.Falls)}. " +
-                          $"The slope drops by over 1 point more than without it on {changed.Count(m => m.Drop > m.DropWithout + 0.01)}.");
-        foreach (var m in changed.Take(10))
-            Console.WriteLine(Invariant($"  {m.Map.Name} {m.Map.DifficultyName} ({m.Map.Stars:0.00}*, predicted {m.Map.PredictedAcc * 100:0.00}%): {m.Drop * 100:0.0}% drop, {m.DropWithout * 100:0.0}% without it"));
-    }
-
-    private static bool Falls(float[] pp) => Enumerable.Range(1, pp.Length - 1).Any(i => pp[i] < pp[i - 1]);
-
-    // The largest drop of the slope from one step to the next, relative to the slope before it
-    private static double WorstSlopeDrop(float[] pp)
-    {
-        double worst = 0;
-        for (int i = 2; i < pp.Length; i++)
-        {
-            double before = pp[i - 1] - pp[i - 2], after = pp[i] - pp[i - 1];
-            if (before > 0.05) worst = Math.Max(worst, (before - after) / before);
-        }
-        return worst;
     }
 
     private static async Task ExportSpeedStars(CommandArguments args)

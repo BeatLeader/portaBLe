@@ -25,6 +25,13 @@ public static class WorthRefresh
         await StoreByRank(dbContext);
     }
 
+    // The worth alone (RatingPipeline's quick rescore), without the quantiles and ranks
+    public static async Task RunQuick(AppContext dbContext)
+    {
+        Console.WriteLine("Recalculating worth");
+        await StoreWorth(dbContext);
+    }
+
     private static async Task StoreWorth(AppContext dbContext)
     {
         var worth = await WorthReports.OfLeaderboards(dbContext);

@@ -21,6 +21,7 @@ public static class CommandSettings
         ["Curve"] = (typeof(CurveSettings), () => CurveSettings.Current),
         ["Acc"] = (typeof(AccRating), () => null),
         ["Tech"] = (typeof(TechRating), () => null),
+        ["Pass"] = (typeof(PassRating), () => null),
         ["Speed"] = (typeof(SpeedBlend), () => null),
         ["Worth"] = (typeof(WorthMeasure), () => null),
         ["Fit"] = (typeof(PlayerAdjustedFit), () => null),
@@ -44,6 +45,11 @@ public static class CommandSettings
         settings.AddRange(ValuesOf(typeof(ParityCosts), ParityPredictor.ResetCosts, "Parity.reset"));
         return settings;
     }
+
+    // The settings that change what the Analyzer returns (the rating cache's key, RatingCache)
+    public static IEnumerable<(string Name, string Value)> AnalyzerSettings() => All()
+        .Where(s => s.Name.StartsWith("Tech.") || s.Name.StartsWith("Pass.") || s.Name.StartsWith("Jumps.") || s.Name.StartsWith("Parity."))
+        .Append(("Parity", ParityModel.Current == null ? "dp" : "ml"));
 
     private static IEnumerable<(string Name, string Value)> ValuesOf(Type type, object? target, string group) => type
         .GetProperties(BindingFlags.Public | (target == null ? BindingFlags.Static : BindingFlags.Instance))

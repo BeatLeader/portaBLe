@@ -97,6 +97,6 @@ public static class RatingMath
     public static double AccReweightOf(Leaderboard lb) => lb.AccReweight > 0 ? lb.AccReweight : 1;
 
     // A map's stored curve
-    public static List<Vector2> CurveOf(double predictedAcc, double sliderShare, int noteCount, double noteSpan) =>
-        AccCurve.ToVectors(AccCurve.Build(new CurveInputs(predictedAcc, sliderShare, noteCount, noteSpan)));
+    public static List<Vector2> CurveOf(double predictedAcc, double sliderShare) =>
+        AccCurve.ToVectors(AccCurve.Build(new CurveInputs(predictedAcc, sliderShare)));
 }

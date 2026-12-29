@@ -63,7 +63,7 @@ public static class BalanceMetrics
     private static double OneSaberGap(ScoreSet data, List<int> oneSaber, List<int> standard, double?[] worth) =>
         BandGap(data, oneSaber, standard, worth, MinOneSaberMaps);
 
-    // Speed maps: peak ebpm from which a map counts as one (AccRating.HighEbpmSlope's target), and how many it takes
+    // Speed maps: peak ebpm from which a map counts as one, and how many it takes
     public const double HighEbpm = 400;
     private const int MinHighEbpmMaps = 10;
 
@@ -83,8 +83,7 @@ public static class BalanceMetrics
     // ---- Acc shortfall ----------------------------------------------------------------------------------------------------------
 
     // Worth compares each map with maps of its stars, so it can't see what all the maps of a star range share. This checks the
-    // acc rating's input against scores instead: each map's top 10 nomod accuracies minus the effective acc its acc rating uses
-    // (AccRating.EffectiveAcc, with the candidate's ebpm slope), in points. Top players fall a bit short of the prediction
+    // acc rating's input against scores instead: each map's top 10 nomod accuracies minus its predicted acc, in points. Top players fall a bit short of the prediction
     // everywhere (the acc offset absorbs it); where they fall further short, the map pays everyone less than its stars say.
     // A group of maps whose median is off the overall one by more than ShortfallTolerance points is an inconsistency.
     public static double ShortfallTolerance { get; set; } = 0.25;
@@ -109,9 +108,7 @@ public static class BalanceMetrics
             double mean = 0;
             for (int i = top.Count - ShortfallTop; i < top.Count; i++) mean += top[i];
             mean /= ShortfallTop;
-            double effective = RatingAPI.Ratings.AccRating.EffectiveAcc(lb.PredictedAcc, lb.PassRating, lb.HitDistance, lb.PeakEbpm,
-                constants.EbpmSlope, lb.TechRating, null, data.Maps[m].IsOneSaber);
-            values.Add((m, (mean - effective) * 100));
+            values.Add((m, (mean - lb.PredictedAcc) * 100));
         }
 
         double median = Statistics.Median(values.Select(v => v.Gap));

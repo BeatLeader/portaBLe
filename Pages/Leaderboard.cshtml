@@ -294,30 +294,6 @@
 
 <div class="curve-section">
     <h4>Acc curve (@(Model.Modifier == "none" ? "no modifier" : Model.Modifier))</h4>
-    @if (Model.CurveParams != null)
-    {
-        var cp = Model.CurveParams;
-        var dp = LeaderboardModel.DefaultCurveParams;
-        string Param(string name, double value, double def, string format) =>
-            Math.Abs(value - def) < 1e-9 ? $"{name} = {value.ToString(format)}" : $"<b>{name} = {value.ToString(format)}</b> (default {def.ToString(format)})";
-        <div class="modifier-note curve-params">
-            Curve for a predicted acc of @((Model.Leaderboard.PredictedAcc * 100).ToString("0.00"))%:
-            @if (cp.A < 0.9995)
-            {
-                @Html.Raw($"a = {(Math.Max(cp.A, 0.951) * 100).ToString("0.00")}%, c = {cp.C.ToString("0.00")}")
-            }
-            else
-            {
-                <span>a = 100% (no taper)</span>
-            }
-            &middot; middle (60-95%): @Html.Raw(Param("k", cp.K, dp.K, "0.00")), @Html.Raw(Param("w", cp.W, dp.W, "0.00"))
-            &middot; upper (95% to a): @Html.Raw(Param("k2", cp.K2, dp.K2, "0.00")), @Html.Raw(Param("p2", cp.P2, dp.P2, "0.00"))
-            @if (cp.IsDefault)
-            {
-                <span>&middot; same as the base curve</span>
-            }
-        </div>
-    }
     @if (!Model.HasOwnCurve)
     {
         <div class="modifier-note">No curve stored for this leaderboard: the base curve is used (run the <code>recurve</code> command).</div>
@@ -714,7 +690,6 @@
         const curvePoints = @Html.Raw(JsonSerializer.Serialize(Model.CurvePoints));
         const baseCurvePoints = @Html.Raw(JsonSerializer.Serialize(Model.BaseCurvePoints));
         const curvePredicted = @Html.Raw(JsonSerializer.Serialize(Model.Leaderboard.PredictedAcc > 0 ? Model.Leaderboard.PredictedAcc * 100 : (double?)null));
-        const curveStart = @Html.Raw(JsonSerializer.Serialize(Model.CurveStart));
         const ppCurve = @Html.Raw(JsonSerializer.Serialize(Model.PpCurve));
         const basePpCurve = @Html.Raw(JsonSerializer.Serialize(Model.BasePpCurve));
         const comparePpCurve = @Html.Raw(JsonSerializer.Serialize(Model.ComparePpCurve));
@@ -892,7 +867,6 @@
             };
             const markers = [];
             if (curvePredicted !== null) markers.push({ x: curvePredicted, y: curveAt(curvePredicted), label: 'Predicted acc' });
-            if (curveStart !== null && curveStart < 100) markers.push({ x: curveStart, y: curveAt(curveStart), label: 'Taper start (A)' });
             const minX = curvePredicted !== null ? Math.max(60, Math.floor(curvePredicted) - 4) : 90;
 
             // y over the lines and markers in view

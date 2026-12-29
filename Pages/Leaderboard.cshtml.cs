@@ -53,13 +53,6 @@ public class LeaderboardModel : BasePageModel
     public List<double[]> CurvePoints { get; set; } = new();
     public List<double[]> BaseCurvePoints { get; set; } = new();
     public bool HasOwnCurve { get; set; }
-    // Where the curve leaves the base curve, in %
-    public double? CurveStart { get; set; }
-    // ModifiableCurve.C above it
-    public double? CurveC { get; set; }
-    // Null when the map has no stored curve
-    public CurveRow? CurveParams { get; set; }
-    public static readonly CurveRow DefaultCurveParams = new();
 
     // pp over the whole accuracy range with the shown modifier's ratings, as [accuracy %, pp, pass pp, acc pp, tech pp];
     // with the base curve instead of this map's, [accuracy %, pp]; and the comparison leaderboard's, [accuracy %, pp]
@@ -300,19 +293,12 @@ public class LeaderboardModel : BasePageModel
         BaseCurvePoints = AccCurve.BaseTable
             .Where(p => p.x >= 0.6)
             .OrderBy(p => p.x)
-            .Select(p => new[] { p.x * 100, p.y })
+            .Select(p => new[] { p.x * 100, AccCurve.BaseValue(p.x) })
             .ToList();
         CurvePoints = HasOwnCurve
             ? curve!.Where(p => p.X >= 0.6f).OrderBy(p => p.X).Select(p => new[] { (double)p.X * 100, (double)p.Y }).ToList()
             : BaseCurvePoints;
 
-        if (!HasOwnCurve || lb.PredictedAcc <= 0) return;
-        CurveParams = CurveSettings.Current.ParamsAt(lb.PredictedAcc);
-        if (CurveParams.A < 0.9995)
-        {
-            CurveStart = Math.Max(CurveParams.A, 0.951) * 100;
-            CurveC = CurveParams.C;
-        }
     }
 
     public class ScoreGraphEntry

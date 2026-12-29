@@ -92,10 +92,10 @@ These change the database. Times are for the 4,000 ranked maps and 4.4 million s
 
 | Command | What it does |
 |---|---|
-| `rerate [db]` | Rates every map again with the Analyzer and the Acc AI, then rescores. Clears the acc reweighter's multipliers. About 10 minutes: every map is rated without modifier and with each speed modifier. |
+| `rerate [db] [quick]` | Rates every map again with the Analyzer and the Acc AI, then rescores. Clears the acc reweighter's multipliers. About 2 minutes: every map is rated without modifier and with each speed modifier. Seconds for the maps in the [rating cache](#rating-cache). |
 | `reaccai [db]` | Runs the Acc AI again on every map and stores only what follows from it (predicted acc, acc ratings, curves, stars), keeping the Analyzer's pass, tech and statistics, then rescores. For a new `model_sleep_bl.onnx`. Clears the acc reweighter's multipliers. About 10 minutes. |
 | `accreweight [db] [rescore]` | Runs the [acc reweighter](docs/acc-reweighter.md): scales the maps' acc ratings so they're worth about the same to players. Report in `wwwroot/acc-reweight.json`. Add `rescore`, or the scores keep their old pp. |
-| `rescore [db]` | Stars, score pp, players' pp and ranks, leaderboard data, styles, statistics and the Top Scores cache, from the ratings as they are. About 2 minutes, which the other commands that rescore take too. |
+| `rescore [db] [quick]` | Stars, score pp, players' pp and ranks, leaderboard data, styles, statistics and the Top Scores cache, from the ratings as they are. About 2.5 minutes, which the other commands that rescore take too. `quick` (any of the commands that rescore): only stars, scores, players, worth and the balance goals, in 45 seconds, for experiments; the rest of the website's data is left stale. |
 | `recurve [db]` | Builds every map's acc curve again, then rescores. Analyzes the maps again (the curve depends on their sliders). About 3 minutes. |
 | `reacc [db]` | Computes the acc ratings again from the stored predicted acc, pass and tech, then rescores. Clears the reweighter's multipliers. |
 | `pipeline [db]` | All of it: rates, reweights, rescores, then runs `balancetune constants`. |
@@ -103,6 +103,17 @@ These change the database. Times are for the 4,000 ranked maps and 4.4 million s
 ```
 dotnet run -c Release -- rescore wwwroot/test.db Pp.TechWeight=5.5
 ```
+
+#### Rating cache
+
+`rerate` keeps what the Analyzer and the Acc AI return for each map and modifier in `rating-cache/<key>.json.gz` (about 14 MB). The key
+is a hash of the Analyzer and Parser builds, the Analyzer's settings (`Tech.`, `Pass.`, `Jumps.`, `Parity`), the Acc AI model and
+`RatingCache.Version`. A change to any of them uses another file, so only the acc rating, curves, speed blend and pp formula are computed
+again from the cache: a rerate with `quick` takes under a minute. Bump `RatingCache.Version` after changing RatingAPI code that runs
+before them (the Acc AI's inputs, `MapLoader`, `MapRater.RateRaw`, `RatingBreakdown`). `NORATINGCACHE=1` turns it off.
+
+For experiments: copy a database, `rerate` it with `quick` and the settings to try, add it to `wwwroot/databases.json`, and compare it
+with the original on the Balance Goals page.
 
 ### Stored data
 
@@ -140,7 +151,6 @@ These don't change the database. Accuracies are from 0 to 1.
 |---|---|
 | `pp [db] <leaderboard id> [acc] [modifiers]` | Prints what a score pays and its pass, acc and tech parts. 100% without modifiers by default. |
 | `ppat [db] <out.csv> [acc ...] [parts]` | Writes what these accuracies pay on every leaderboard, without modifier and with SS, FS and SF. 100%, 99.5% and 99% by default. With `parts`: without modifiers, and with the acc pp on its own. |
-| `ppshape [db]` | Checks the maps' pp curves from 90 to 100%: prints where the mid star top bonus bends them, or makes the pp fall. |
 | `speedstars [db] <out.csv>` | Writes every leaderboard's stars and predicted acc with each speed modifier. Rates the maps, about 2 minutes. |
 | `slidershare [db] <out.csv>` | Writes every leaderboard's share of sliders and note count. Analyzes the maps, about a minute. |
 
@@ -170,7 +180,7 @@ These don't change the database, and write to `wwwroot/`.
 | `paritysample [db]` | Picks maps to check the parity on (`parity-sample.txt`), for `BLReplaysPrepare parity` of `beatsaber-replays-ai-2` to read replays of |
 | `paritycheck [db] [Parity=dp]` | Compares the Analyzer's parity, resets and swing directions with what top players do (`parity-check.json`, `parity-swings.json.gz`). Reads the replay data in `../beatsaber-replays-ai-2/parity2`. `Parity=dp` checks the older predictor instead of the model. |
 | `songreceval [db] [players] [set] [seed] [first plays]` | Hides players' latest scores and measures how well the [song recommendations](docs/song-recommendations.md) find them. 50 players, set `default` and seed 7 by default. With *first plays*, simulates new players who only have that many. |
-| `accaieval <db> <other db ...>` | Compares the Acc AI of databases with the same scores against each map's top 50 plays (the Acc AI's training target, underperformed maps left out), in log(1 - acc) error by kind of map (true acc, doubles, length, type), with paired bootstrap intervals against the first database. Also the acc reweighter's multipliers by kind of map. `accai-eval.txt`, and `accai-eval.csv` per map. |
+| `accaieval <db> <other db ...>` | Compares the Acc AI of databases with the same scores the way the models are compared in training: nomod scores without misses, each one's error ln(lost acc) - ln(predicted lost acc) less the average of the same player's scores in that calendar quarter (at least 3), averaged per map (at least 8 scores), RMS over the maps as a share of the lost acc. By kind of map (top 50 acc, doubles, length, type), with each one's noise floor and paired bootstrap intervals against the first database. Also the acc reweighter's multipliers by kind of map. `accai-eval.txt`, and `accai-eval.csv` per map. |
 | `accaicheck [db] <csv> [max notes] [maps]` | Runs the Acc AI through RatingAPI on the maps of a training's `predictions_val_*.csv` and compares, to catch a windowing or input mismatch. `ACCAI_MODEL=<path.onnx>` runs another model than the embedded one (any command). |
 | `songrecbench [db] [players]` | Times the song recommendations, for 10 players by default |
 
@@ -182,15 +192,15 @@ unknown name is an error.
 | Group | Class | Example |
 |---|---|---|
 | `Pp` | `RatingAPI/Pp/PpFormula.cs` | `Pp.TechWeight=5.5` |
-| `Curve` | `RatingAPI/Curves/CurveSettings.cs` | `Curve.ShortMinMultiplier=0.8` |
-| `Acc` | `RatingAPI/Ratings/AccRating.cs` | `Acc.HardMapSlope=0.8` |
-| `Speed` | `RatingAPI/Ratings/SpeedBlend.cs` | `Speed.MidStars=5.4` |
+| `Curve` | `RatingAPI/Curves/CurveSettings.cs` | `Curve.SliderTilt=0.3` |
+| `Speed` | `RatingAPI/Ratings/SpeedBlend.cs` | `Speed.FewNotesStart=300` |
 | `Reweight` | `Balance/Reweighting/ReweightSettings.cs` | `Reweight.Applied=0.5` |
 | `Worth` | `Balance/WorthMeasure.cs` | `Worth.Quantile=0.9` |
 | `Fit` | `Balance/PlayerAdjustedFit.cs` | `Fit.PeriodDays=365` |
 | `Tuner` | `Balance/BalanceTuner.cs` | `Tuner.TargetTolerance=0.02` |
 | `RatedWith` | `Balance/RatingConstants.cs`: the constants the database was rated with, when they aren't the code's | `RatedWith.TechWeight=5` |
 | `Tech` | Analyzer `Algorithm/TechRating.cs` | `Tech.SpeedReference=6` |
+| `Pass` | Analyzer `Algorithm/PassRating.cs` | `Pass.OneHandNerf=0.3` |
 | `Jumps` | Analyzer `Helper/SustainedJumps.cs` | `Jumps.MinSwings=0` |
 | `Parity` | Analyzer `Algorithm/ParityPredictor.cs`, or the predictor itself: `ml` (the model) or `dp` | `Parity=dp` |
 

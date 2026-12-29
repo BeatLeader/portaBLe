@@ -150,14 +150,6 @@ public static class BalanceTuner
             Target = b => b.PredictedAccGap,
             Grid = (center, round) => Enumerable.Range(-3, 7).Select(i => center + i * 0.0011 / round).ToArray(),
         },
-        new Knob
-        {
-            Name = nameof(RatingConstants.EbpmSlope),
-            TargetLabel = "Worth of maps of 400+ peak ebpm minus other maps of the same stars",
-            Get = c => c.EbpmSlope, Set = (c, v) => c.EbpmSlope = v,
-            Target = b => b.HighEbpmGap,
-            Grid = (center, round) => Enumerable.Range(-3, 7).Select(i => Math.Max(0, center + i * 0.003 / round)).Distinct().ToArray(),
-        },
     };
 
     // Why the constant should stay where it is, null when it should move

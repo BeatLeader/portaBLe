@@ -89,34 +89,6 @@ public static class PpFormulaSweep
         },
         new Knob
         {
-            Name = nameof(PpFormula.PassTopSlope),
-            Explanation = "Above PassTopKnee pass, each point counts this much for pass pp (1 = off). Lower = the highest pass ratings pay less.",
-            Get = f => f.PassTopSlope, Set = (f, v) => f.PassTopSlope = v,
-            Values = new[] { 0.3, 0.4, 0.5, 0.6, 0.7, 0.85, 1.0 },
-        },
-        new Knob
-        {
-            Name = nameof(PpFormula.PassTopKnee),
-            Explanation = "Pass where the pass pp top compression starts. Lower = more maps compressed.",
-            Get = f => f.PassTopKnee, Set = (f, v) => f.PassTopKnee = v,
-            Values = new[] { 10.4, 12, 13, 14, 15 },
-        },
-        new Knob
-        {
-            Name = nameof(PpFormula.TechTopSlope),
-            Explanation = "Above TechTopKnee tech, each point counts this much for tech pp (1 = off). Lower = the highest tech ratings pay less.",
-            Get = f => f.TechTopSlope, Set = (f, v) => f.TechTopSlope = v,
-            Values = new[] { 0.2, 0.33, 0.5, 0.67, 0.85, 1.0 },
-        },
-        new Knob
-        {
-            Name = nameof(PpFormula.TechTopKnee),
-            Explanation = "Tech where the tech pp top compression starts. Lower = more maps compressed.",
-            Get = f => f.TechTopKnee, Set = (f, v) => f.TechTopKnee = v,
-            Values = new[] { 1.8, 2.207, 2.5, 3.4, 4.5, 6.8, 9.1, 1000 },
-        },
-        new Knob
-        {
             Name = nameof(PpFormula.PassOffset),
             Explanation = "Subtracted from pass pp. Higher = easy maps get less pass pp (the cut matters most where pass pp is small).",
             Get = f => f.PassOffset, Set = (f, v) => f.PassOffset = v,

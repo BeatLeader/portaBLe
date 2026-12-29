@@ -18,7 +18,7 @@ public static class RatingsRefresh
     private static readonly (string Stored, string RatingApi)[] Modifiers = { ("SS", "SS"), ("FS", "FS"), ("SF", "SFS") };
     private static readonly string[] RatedModifiers = { "none", "SS", "FS", "SFS" };
 
-    // Rates every leaderboard again (Analyzer and Acc AI, about 10 minutes). keepAccReweight: applies the acc reweighter's stored
+    // Rates every leaderboard again (Analyzer and Acc AI, about 2 minutes; seconds for the maps in RatingCache). keepAccReweight: applies the acc reweighter's stored
     // multipliers to the new acc ratings. Otherwise they're cleared: raw ratings. accAiOnly: stores only what follows from the
     // Acc AI (predicted acc, acc rating, curve, stars, breakdowns) and keeps the stored Analyzer values (pass, tech, map
     // statistics...), after a change to the Acc AI alone.
@@ -29,20 +29,27 @@ public static class RatingsRefresh
 
         var breakdowns = new ConcurrentBag<LeaderboardBreakdown>();
         var timer = Stopwatch.StartNew();
-        int rated = 0, failed = 0;
+        var cache = RatingCache.Open();
+        Console.WriteLine(RatingCache.Disabled ? "Rating cache off (NORATINGCACHE=1)" : $"Rating cache {cache.Key}: {cache.Count} maps");
+        int rated = 0, failed = 0, fromCache = 0;
         Parallel.ForEach(leaderboards, lb =>
         {
             try
             {
-                var map = MapFiles.Load(lb) ?? throw new InvalidOperationException("no such map or difficulty");
-                var results = MapRater.Rate(map, RatedModifiers);
+                if (cache.TryGet(lb, RatedModifiers, out var results, out var encoded)) Interlocked.Increment(ref fromCache);
+                else
+                {
+                    var map = MapFiles.Load(lb) ?? throw new InvalidOperationException("no such map or difficulty");
+                    results = MapRater.RateRaw(map, RatedModifiers);
+                    encoded = results.Where(r => r.Value.Breakdown != null)
+                        .ToDictionary(r => r.Key, r => MapBreakdown.Encode("", r.Value.Breakdown!));
+                    cache.Add(lb, results, encoded);
+                }
+                MapRater.Finish(results);
                 if (!keepAccReweight) lb.AccReweight = 0;
                 if (accAiOnly) StoreAccAi(lb, results);
                 else Store(lb, results);
-                foreach (var (modifier, result) in results)
-                {
-                    if (result.Breakdown != null) breakdowns.Add(MapBreakdown.Encode($"{lb.Id}/{modifier}", result.Breakdown));
-                }
+                foreach (var (modifier, breakdown) in encoded) breakdowns.Add(WithId(breakdown, $"{lb.Id}/{modifier}"));
             }
             catch (Exception e)
             {
@@ -57,11 +64,17 @@ public static class RatingsRefresh
             }
         });
 
+        cache.SaveIfChanged();
         await dbContext.SaveChangesAsync();
         await dbContext.LeaderboardBreakdowns.ExecuteDeleteAsync();
         await dbContext.BulkInsertAsync(breakdowns.ToList());
-        Console.WriteLine($"Ratings done in {timer.Elapsed:mm\\:ss}, {failed} failed");
+        Console.WriteLine($"Ratings done in {timer.Elapsed:mm\\:ss}, {fromCache} from the cache, {failed} failed");
     }
+
+    private static LeaderboardBreakdown WithId(LeaderboardBreakdown b, string id) => new()
+    {
+        Id = id, Start = b.Start, SpeedMax = b.SpeedMax, TechMax = b.TechMax, AccMax = b.AccMax, Speed = b.Speed, Tech = b.Tech, Acc = b.Acc,
+    };
 
     private static void Store(Leaderboard lb, Dictionary<string, RatingResult> results)
     {
@@ -134,18 +147,15 @@ public static class RatingsRefresh
         foreach (var lb in leaderboards)
         {
             lb.AccReweight = 0;
-            // The high ebpm and high tech corrections are for nomod only
-            float Rate(MapRatings r, bool nomod) =>
-                (float)AccRating.Rate(r.PredictedAcc, r.PassRating, r.TechRating, lb.HitDistance, lb.HardSwingRatio, nomod ? lb.PeakEbpm : 0,
-                    nomod ? r.TechRating : 0, RatingMath.IsOneSaber(lb.ModeName));
-            lb.AccRating = Rate(RatingMath.NomodRatings(lb), true);
+            float Rate(MapRatings r) => (float)AccRating.Rate(r.PredictedAcc, r.PassRating, r.TechRating);
+            lb.AccRating = Rate(RatingMath.NomodRatings(lb));
             if (lb.ModifiersRating is ModifiersRating mod)
             {
                 foreach (var modifier in RatingMath.SpeedModifiers)
                 {
                     var ratings = RatingMath.SpeedRatings(mod, modifier, null)!.Value;
                     // The predicted acc, pass and tech are stored blended already (SpeedBlend)
-                    float acc = (float)SpeedBlend.FewNotes(lb.AccRating, Rate(ratings, false), lb.NoteCount);
+                    float acc = (float)SpeedBlend.FewNotes(lb.AccRating, Rate(ratings), lb.NoteCount);
                     RatingMath.SetSpeedRatings(mod, modifier, ratings with { AccRating = acc });
                 }
             }
