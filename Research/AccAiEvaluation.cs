@@ -36,7 +36,8 @@ public static class AccAiEvaluation
     private static readonly HashSet<string> Harmless = new() { "NF", "NO", "NB", "BE", "IF" };
 
     private record ScoreRow(string PlayerId, string LeaderboardId, float Accuracy, string? Modifiers, bool FC, int Timepost);
-    private record MapInfo(string Id, string Name, string Difficulty, string Mode, string? Type, float Pass, int Notes, float Multi);
+    // Speed: "" for nomod, else SS / FS / SF (the map's id is then id|SS ...)
+    private record MapInfo(string Id, string Name, string Difficulty, string Mode, string? Type, float Pass, int Notes, float Multi, string Speed = "");
     private record Model(string Name, Dictionary<string, double> Predicted, Dictionary<string, double> LogReweight);
 
     // A map of the evaluation. Acc: the average acc of its kept scores, TopAcc: of its top 50 nomod (NaN with fewer players).
@@ -67,10 +68,15 @@ public static class AccAiEvaluation
                 Console.WriteLine($"Warning: {Path.GetFileName(path)} has {count} scores, {Path.GetFileName(databases[0])} {scores.Count}: not the same scores");
             }
             var leaderboards = await db.Leaderboards.AsNoTracking()
-                .Select(l => new { l.Id, l.PredictedAcc, l.AccReweight, l.NoteCount }).ToListAsync();
-            var predicted = leaderboards.Where(l => l.PredictedAcc > 0 && l.PredictedAcc < 1 && l.NoteCount > 0).ToList();
+                .Select(l => new { l.Id, l.PredictedAcc, l.AccReweight, l.NoteCount,
+                    SS = l.ModifiersRating == null ? 0 : l.ModifiersRating.SSPredictedAcc,
+                    FS = l.ModifiersRating == null ? 0 : l.ModifiersRating.FSPredictedAcc,
+                    SF = l.ModifiersRating == null ? 0 : l.ModifiersRating.SFPredictedAcc }).ToListAsync();
+            var predicted = leaderboards.Where(l => l.NoteCount > 0)
+                .SelectMany(l => new (string Key, float Acc)[] { (l.Id, l.PredictedAcc), (l.Id + "|SS", l.SS), (l.Id + "|FS", l.FS), (l.Id + "|SF", l.SF) })
+                .Where(p => p.Acc > 0 && p.Acc < 1).ToList();
             models.Add(new Model(Path.GetFileNameWithoutExtension(path),
-                predicted.ToDictionary(l => l.Id, l => (double)l.PredictedAcc),
+                predicted.ToDictionary(l => l.Key, l => (double)l.Acc),
                 leaderboards.Where(l => l.AccReweight > 0).ToDictionary(l => l.Id, l => Math.Log(l.AccReweight))));
         }
 
@@ -85,14 +91,36 @@ public static class AccAiEvaluation
         report.AppendLine("Score error = ln(lost acc) - ln(predicted lost acc), less its group's average. Map error = its scores' average. x100: % of the lost acc.");
         report.AppendLine("Bias > 0: the model expects more lost acc than players have, compared to the other maps (acc overweighted), < 0: less.");
         report.AppendLine("Noise: what a perfect model would still get, from each map's number of scores. Above noise = sqrt(RMSE^2 - noise^2).");
-        Report(report, targets, maps, models);
+        Report(report, targets, maps, models, Slices());
         ReportReweight(report, targets, maps, models);
+
+        // With the speed modifiers: their scores against the modifier's own predicted acc, in the same player quarters as the
+        // nomod ones. The bias says whether the model gets the acc a modifier costs right, against nomod.
+        foreach (var info in maps.Values.ToList())
+            foreach (var speed in Speeds) maps[info.Id + "|" + speed] = info with { Id = info.Id + "|" + speed, Speed = speed };
+        var withSpeed = nomod.Concat(scores.Where(s => s.Accuracy > 0 && s.Accuracy <= 1 && SpeedOf(s.Modifiers) is { } speed)
+            .Select(s => s with { LeaderboardId = s.LeaderboardId + "|" + SpeedOf(s.Modifiers) })).ToList();
+        var (speedTargets, speedKept, speedGroups) = Targets(withSpeed, maps, models, topAcc);
+        report.AppendLine();
+        report.AppendLine($"======== With SS / FS / SF scores (each against the modifier's predicted acc): {speedKept} scores in {speedGroups} groups");
+        Report(report, speedTargets, maps, models, SpeedSlices());
         Console.Write(report.ToString());
 
         var csv = Path.Combine(webRoot, CsvFile);
         await File.WriteAllTextAsync(csv, Csv(targets, maps, models));
         await File.WriteAllTextAsync(Path.Combine(webRoot, "accai-eval.txt"), report.ToString());
         Console.WriteLine($"Saved {csv} and accai-eval.txt");
+    }
+
+    private static readonly string[] Speeds = { "SS", "FS", "SF" };
+
+    // The speed modifier of a score with one, and otherwise only harmless ones (null: none, or others)
+    private static string? SpeedOf(string? modifiers)
+    {
+        if (string.IsNullOrEmpty(modifiers)) return null;
+        var parts = modifiers.ToUpperInvariant().Split(',', StringSplitOptions.RemoveEmptyEntries);
+        var speeds = parts.Where(Speeds.Contains).ToList();
+        return speeds.Count == 1 && parts.All(p => Speeds.Contains(p) || Harmless.Contains(p)) ? speeds[0] : null;
     }
 
     private static bool IsNomod(string? modifiers) => string.IsNullOrEmpty(modifiers)
@@ -142,7 +170,7 @@ public static class AccAiEvaluation
             var means = Enumerable.Range(0, models.Count).Select(m => rows.Average(r => r.Errors[m])).ToArray();
             // The standard error of the first model's average: the residuals' spread is the players', nearly the same for every model
             double variance = rows.Sum(r => Math.Pow(r.Errors[0] - means[0], 2)) / (rows.Count - 1);
-            targets.Add(new Target(g.Key, rows.Count, rows.Average(r => r.Acc), topAcc.GetValueOrDefault(g.Key, double.NaN),
+            targets.Add(new Target(g.Key, rows.Count, rows.Average(r => r.Acc), topAcc.GetValueOrDefault(g.Key.Split('|')[0], double.NaN),
                 means, Math.Sqrt(variance / rows.Count)));
         }
         return (targets, grouped.Sum(g => g.Count()), grouped.Count);
@@ -156,6 +184,9 @@ public static class AccAiEvaluation
     private static List<(string Label, Func<MapInfo, Target, bool> Filter)> Slices() => new()
     {
         ("all", (_, _) => true),
+        ("mode Standard", (m, _) => m.Mode == "Standard"),
+        ("mode OneSaber", (m, _) => m.Mode == "OneSaber"),
+        ("mode other", (m, _) => m.Mode is not "Standard" and not "OneSaber"),
         ("top 50 acc >= 99%", (_, t) => t.TopAcc >= 0.99),
         ("top 50 acc 98-99%", (_, t) => t.TopAcc is >= 0.98 and < 0.99),
         ("top 50 acc 96.5-98%", (_, t) => t.TopAcc is >= 0.965 and < 0.98),
@@ -176,7 +207,22 @@ public static class AccAiEvaluation
         ("top 50 acc >= 99% and notes < 300", (m, t) => t.TopAcc >= 0.99 && m.Notes < 300),
     };
 
-    private static void Report(StringBuilder report, List<Target> targets, Dictionary<string, MapInfo> maps, List<Model> models)
+    // The speed report's slices, by modifier and by the map's nomod top 50 acc
+    private static List<(string Label, Func<MapInfo, Target, bool> Filter)> SpeedSlices()
+    {
+        var slices = new List<(string Label, Func<MapInfo, Target, bool> Filter)> { ("nomod", (m, _) => m.Speed == "") };
+        foreach (var speed in Speeds)
+        {
+            slices.Add((speed, (m, _) => m.Speed == speed));
+            slices.Add(($"{speed}, nomod top 50 >= 98%", (m, t) => m.Speed == speed && t.TopAcc >= 0.98));
+            slices.Add(($"{speed}, nomod top 50 96.5-98%", (m, t) => m.Speed == speed && t.TopAcc is >= 0.965 and < 0.98));
+            slices.Add(($"{speed}, nomod top 50 < 96.5%", (m, t) => m.Speed == speed && t.TopAcc < 0.965));
+        }
+        return slices;
+    }
+
+    private static void Report(StringBuilder report, List<Target> targets, Dictionary<string, MapInfo> maps, List<Model> models,
+        List<(string Label, Func<MapInfo, Target, bool> Filter)> slices)
     {
         report.AppendLine();
         report.AppendLine($"==== Map error, {targets.Count} maps, {targets.Sum(t => t.Scores)} scores");
@@ -191,7 +237,7 @@ public static class AccAiEvaluation
         Row(report, "", models.Select(m => m.Name).Append("noise").Concat(models.Skip(1).Select(m => "vs first: " + m.Name)), 34);
 
         var random = new Random(1);
-        foreach (var (label, filter) in Slices())
+        foreach (var (label, filter) in slices)
         {
             var slice = targets.Where(t => filter(maps[t.Id], t)).ToArray();
             if (slice.Length < 5) continue;

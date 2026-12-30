@@ -232,6 +232,28 @@ finish just under the predicted acc (0.1 point further under than on other maps)
 Share 0.3+ improves too (sum of the four ranges' gaps 21.5 -> 13.3). Goal 5 is down to the maps under 150 notes, goal 8 Good.
 What's left (slider maps about 2% under for ranks 1-5000) is the Acc AI predicting them a little too easy.
 
+### Acc AI model_sleep_bl_os_speed (2026-12-30)
+
+`model_sleep_bl.onnx` is now model_sleep_bl_os_speed: trained with OneSaber maps and speed modifiers too. On Level AR (Acc AI
+run again, acc reweighted, rescored), `accaieval` (nomod FC scores less each player quarter's average; RMSE / bias, % of the lost
+acc), every difference real except the 26 extreme maps:
+
+| Maps | Old | New |
+|---|---|---|
+| All (3868) | 5.00 / -1.14 | 4.62 / -1.07 |
+| Standard (3800) | 4.62 / -0.90 | 4.40 / -0.91 |
+| OneSaber (68) | 15.24 / -14.49 | 11.63 / -9.87 |
+| Tech (340) | 6.13 / -4.50 | 4.76 / -3.78 |
+| Notes < 150 (111) | 14.04 / +5.95 | 12.59 / +4.79 |
+| SS (59) | 13.56 / -7.91 | 10.41 / -5.74 |
+| FS (1785) | 7.41 / -1.38 | 6.52 / -0.98 |
+| SF (1354) | 7.38 / +0.96 | 5.46 / +0.60 |
+
+`accaieval` now also reports by mode and, with the SS / FS / SF scores, each against the modifier's own predicted acc. Players
+#100 / #1000 18,527 / 15,061 -> 18,451 / 15,018. The acc reweighter's OneSaber cut -2.4% -> -1.2%. OneSaber still predicted too
+easy (bias -9.9); its 10 best plays at 6-10 stars 679 -> 653 (Standard 779). FS / SF among the 1000 best plays 101 / 71 -> 87 / 49
+(about 80 each by their share). Goal 3 Off -> Watch, goal 8 Good -> Watch (pass bottom 20% at its limit), the rest the same.
+
 ## Acc map top bonus (dev-cleanup)
 
 - Acc-heavy maps paid 4% less at the top than maps of the same stars (Balance Goals specialists' ceiling, -2.8% before speed
