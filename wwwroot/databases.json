@@ -19,7 +19,7 @@
     {
       "Name": "Level AR (local)",
       "FileName": "local-level-ar.db",
-      "Description": "No corrections AR with stars and pp back on the 2026-12-19 dump's level: StarDivisor 48.53, PpMultiplier 1.0985 and a top knee (pp above 680 counts half, smooth over 640-720). Tiny maps: a stretch of the error under the predicted acc (FewNotesStretch 1) and a grind cut above it (GrindNotes 150), Curve.TopScale 0.6. Hardest maps: the acc rating reads the predicted acc less the acc the best players lose to misses (Acc.MissCost 0.4 points at 12.5 stars, x3.3 per star, at most 1.5). Players #100 / #1000 18,455 / 15,028 (dump 18,061 / 14,894), 2 plays above 800pp (top 811), top 100 progression 0.609, Quiet Water Easy 545, Naughty little demon Easy 606, ranks 1000-20000 with a #1 under 4 stars 76, kinds' mean gap 1.66%. Acc reweighted and rescored. Local only, not on S3."
+      "Description": "No corrections AR with stars and pp back on the 2026-12-19 dump's level: StarDivisor 48.53, PpMultiplier 1.0985 and a top knee (pp above 680 counts half, smooth over 640-720). Tiny maps: a stretch of the error under the predicted acc (FewNotesStretch 1) and a grind cut above it (GrindNotes 150), Curve.TopScale 0.6. Slider tilt pivoting 1 point under the predicted acc (Curve.SliderTiltAnchor 0.01). Hardest maps: the acc rating reads the predicted acc less the acc the best players lose to misses (Acc.MissCost 0.4 points at 12.5 stars, x3.3 per star, at most 1.5). Players #100 / #1000 18,527 / 15,061 (dump 18,061 / 14,894), 2 plays above 800pp (top 812), top 100 progression 0.609, Quiet Water Easy 545, Naughty little demon Easy 606, ranks 1000-20000 with a #1 under 4 stars 76, kinds' mean gap 1.66%. Acc reweighted and rescored. Local only, not on S3."
     }
   ]
 }

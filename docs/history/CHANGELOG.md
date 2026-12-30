@@ -214,6 +214,24 @@ validate constants. The one exception is the acc reweighter (below), the only to
   divisor, the top knee and TopScale. Still there: mid ranks' #1s on easy maps (above), acc-heavy maps (-2.8% best 10, -3.6%
   100th; the ratings pay them as maps of their stars, elite score within 0.2%) and OneSaber (next Acc AI).
 
+### Slider tilt anchor (2026-12-30)
+
+Goal 5 flagged slider-heavy maps (share 0.2-0.3): the top players were paid less than lower ranks (shape -2.7%), because they
+finish just under the predicted acc (0.1 point further under than on other maps), where the tilt lowered the curve.
+`Curve.SliderTiltAnchor` 0.01 pivots the tilt 1 point under the predicted acc. Tried on Level AR, acc reweighted again:
+
+| Tilt / anchor | Shape | Top 100 | 101-1000 | 1001-5000 | 5001-20000 |
+|---|---|---|---|---|---|
+| 0.2 / 0 (before) | -2.7% | -3.8% | -2.8% | -1.4% | +0.3% |
+| 0.4 / 0 | -0.7% | -3.1% | -4.1% | -3.9% | -2.3% |
+| 0.4 above the predicted acc only | -4.2% | -4.4% | -2.3% | +0.2% | +1.9% |
+| 0.2 / 0.5 | -2.1% | -3.1% | -2.7% | -1.7% | +0.1% |
+| **0.2 / 1 (kept)** | **-1.2%** | **-2.5%** | **-1.9%** | **-1.7%** | **0.0%** |
+| 0.4 / 1 | +3.0% | +0.9% | -0.3% | -2.8% | -2.2% |
+
+Share 0.3+ improves too (sum of the four ranges' gaps 21.5 -> 13.3). Goal 5 is down to the maps under 150 notes, goal 8 Good.
+What's left (slider maps about 2% under for ranks 1-5000) is the Acc AI predicting them a little too easy.
+
 ## Acc map top bonus (dev-cleanup)
 
 - Acc-heavy maps paid 4% less at the top than maps of the same stars (Balance Goals specialists' ceiling, -2.8% before speed

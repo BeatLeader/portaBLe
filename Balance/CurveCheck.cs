@@ -260,7 +260,7 @@ public static class CurveCheck
         var settings = CurveSettings.Current;
         double range = settings.SliderTiltRange;
         if (settings.SliderTilt <= 0 || lb.Curve == null || lb.Curve.Count < 2 || !(lb.PredictedAcc > 0.6 && lb.PredictedAcc < 0.9995)) return 0;
-        float acc = (float)(lb.PredictedAcc - range);
+        float acc = (float)(lb.PredictedAcc - settings.SliderTiltAnchor - range);
         double ratio = AccCurve.ValueAt(acc, lb.Curve) / AccCurve.BaseValue(acc);
         double distance = -range * Math.Tanh(1) * 100;
         return ratio > 0 ? Math.Max(0, Math.Log(ratio) / (settings.SliderTilt * distance)) : 0;
