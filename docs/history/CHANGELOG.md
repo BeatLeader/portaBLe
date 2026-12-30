@@ -254,6 +254,28 @@ acc), every difference real except the 26 extreme maps:
 easy (bias -9.9); its 10 best plays at 6-10 stars 679 -> 653 (Standard 779). FS / SF among the 1000 best plays 101 / 71 -> 87 / 49
 (about 80 each by their share). Goal 3 Off -> Watch, goal 8 Good -> Watch (pass bottom 20% at its limit), the rest the same.
 
+### OneSaber correction (2026-12-30)
+
+The Acc AI predicts OneSaber maps too hard even though trained on them: the same players lose 11% more acc on a OneSaber map
+than on its Standard version (median of 51 maps), the model predicts 23%. Worst: Wheels on the Bus OneSaber Easy (68 notes),
+5.30 stars against 4.04 for Standard Easy, its top play (99.32% SS, 713) the player's best. `Acc.OneSaberError` 0.85 multiplies
+a OneSaber map's predicted lost acc (MapRater.Finish, every speed modifier); `Acc.OneSaberSlowerError` 0.85 more with SS:
+players step to the side to hit the outer lanes at a slower speed (on Wheels the top 5 SS lose 37% less acc than the top 5
+nomod, predicted 3%). Against the player's own 10th best, ranks 1-20000, median / 99th percentile:
+
+| | Before | OneSaberError 0.85 | + SS 0.85 | Dump | Standard |
+|---|---|---|---|---|---|
+| OneSaber nomod | 0.870 / 1.145 | 0.806 / 1.076 | 0.807 / 1.078 | 0.809 / 1.079 | 0.838 / 1.068 |
+| OneSaber SS | 0.925 / 1.167 | 0.879 / 1.130 | 0.799 / 1.037 | 0.876 / 1.120 | SS 0.864 / 1.070 |
+| OneSaber plays in top 10s | 5977 | 2247 | 1983 | 2323 | |
+
+0.7 went far under Standard (0.722). FS and SF need nothing more: against nomod they pay as on Standard (FS 0.98 / 0.99, SF 0.79 /
+0.82). Wheels: 4.63 stars, top play 605 (99.11% nomod), the SS one 604. Tried and dropped:
+- Easing to 0.95 from 8 to 12 stars: the median got closer to Standard (10-12 stars 0.944 -> 0.969 of it) but the top went over
+  (99th percentile 1.118, Standard 1.074; OneSaber plays in top 10s 2674).
+- A stronger grind cut under 100 notes, for Haachama Channel Normal (86 notes, 5.27 stars against 4.43 on the dump): x notes/100
+  took it 726 -> 708 and Quiet Water Easy 551 -> 486. Its problem is the rating, not the curve.
+
 ## Acc map top bonus (dev-cleanup)
 
 - Acc-heavy maps paid 4% less at the top than maps of the same stars (Balance Goals specialists' ceiling, -2.8% before speed

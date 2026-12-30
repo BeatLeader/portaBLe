@@ -7,24 +7,14 @@
       "Description": "Fresh BeatLeader dump of 2026-12-19, rated, reweighted and rescored"
     },
     {
-      "Name": "No corrections",
-      "FileName": "db-20261229000009-8867.db",
-      "Description": "New Acc AI with only the Analyzer's corrections, the slider tilt and the speed blend's few notes part (faster modifiers only; SS no longer pulled toward nomod). Removed: the acc rating corrections (easy maps, hard map slope, acc map top bonus, hit distance, ebpm), the curve shape settings and the low-star speed blend. Acc curve top above 99.75% halved (Curve.TopScale 0.5): Quiet Water Easy 100% = 606pp. Against Fewer corrections: elite score flat within +2.2% from 8 to 13 stars (13+ +3.9%, was +9.8%), 6 plays above 800pp, top play 865 (Let Mom Sleep SF); stars 6-10% lower. Not reweighted."
+      "Name": "OS Speed AI + OneSaber fix",
+      "FileName": "db-20261230040908-5490.db",
+      "Description": "New Acc AI model_sleep_bl, stars and pp on the 2026-12-19 dump's level (StarDivisor 48.53, PpMultiplier 1.0985, top knee 680), tiny maps' stretch and grind cut, miss cost on the hardest maps (Acc.MissCost 0.4), slider tilt pivoting 1 point under the predicted acc, and the OneSaber correction: predicted lost acc x0.85, x0.85 more with SS (OneSaber against the player's own 10th best, median / 99th percentile 0.807 / 1.078, Standard 0.838 / 1.068). Without the acc reweighter. Players #100 / #1000 18,531 / 15,163, top play 812."
     },
     {
-      "Name": "No corrections AR",
-      "FileName": "db-20261229143905-8876.db",
-      "Description": "New Acc AI with only the Analyzer's corrections, the slider tilt and the speed blend's few notes part (faster modifiers only; SS no longer pulled toward nomod). Removed: the acc rating corrections (easy maps, hard map slope, acc map top bonus, hit distance, ebpm), the curve shape settings and the low-star speed blend. Acc curve top above 99.75% halved (Curve.TopScale 0.5): Quiet Water Easy 100% = 606pp. Against Fewer corrections: elite score flat within +2.2% from 8 to 13 stars (13+ +3.9%, was +9.8%), 6 plays above 800pp, top play 865 (Let Mom Sleep SF); stars 6-10% lower. Acc reweighted (smooth centering: no more bunching at whole stars) and rescored: 864pp top play (Let Mom Sleep SF), 9 plays above 800pp, Quiet Water Easy 606pp."
-    },
-    {
-      "Name": "Level AR (local)",
-      "FileName": "local-level-ar.db",
-      "Description": "No corrections AR with stars and pp back on the 2026-12-19 dump's level: StarDivisor 48.53, PpMultiplier 1.0985 and a top knee (pp above 680 counts half, smooth over 640-720). Tiny maps: a stretch of the error under the predicted acc (FewNotesStretch 1) and a grind cut above it (GrindNotes 150), Curve.TopScale 0.6. Slider tilt pivoting 1 point under the predicted acc (Curve.SliderTiltAnchor 0.01). Hardest maps: the acc rating reads the predicted acc less the acc the best players lose to misses (Acc.MissCost 0.4 points at 12.5 stars, x3.3 per star, at most 1.5). Players #100 / #1000 18,527 / 15,061 (dump 18,061 / 14,894), 2 plays above 800pp (top 812), top 100 progression 0.609, Quiet Water Easy 545, Naughty little demon Easy 606, ranks 1000-20000 with a #1 under 4 stars 76, kinds' mean gap 1.66%. Acc reweighted and rescored. Local only, not on S3."
-    },
-    {
-      "Name": "OS Speed AI (local)",
-      "FileName": "local-os-speed.db",
-      "Description": "Level AR (slider tilt anchor 1 point under the predicted acc) with the new Acc AI model_sleep_bl_os_speed, trained with OneSaber maps and speed modifiers: Acc AI run again, acc reweighted and rescored. Acc AI error (player-quarter method) 5.00 -> 4.62% overall, OneSaber 15.2 -> 11.6, SS 13.6 -> 10.4, FS 7.4 -> 6.5, SF 7.4 -> 5.5. Players #100 / #1000 18,451 / 15,018, 2 plays above 800pp (top 815), Quiet Water Easy 551. Local only, not on S3."
+      "Name": "OS Speed AI + OneSaber fix AR",
+      "FileName": "db-20261230040953-4967.db",
+      "Description": "New Acc AI model_sleep_bl, stars and pp on the 2026-12-19 dump's level (StarDivisor 48.53, PpMultiplier 1.0985, top knee 680), tiny maps' stretch and grind cut, miss cost on the hardest maps (Acc.MissCost 0.4), slider tilt pivoting 1 point under the predicted acc, and the OneSaber correction: predicted lost acc x0.85, x0.85 more with SS (OneSaber against the player's own 10th best, median / 99th percentile 0.807 / 1.078, Standard 0.838 / 1.068). Acc reweighted and rescored. Players #100 / #1000 18,448 / 14,991, top play 808, 2 plays above 800pp."
     }
   ]
 }
