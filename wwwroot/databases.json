@@ -7,14 +7,14 @@
       "Description": "Fresh BeatLeader dump of 2026-12-19, rated, reweighted and rescored"
     },
     {
-      "Name": "OS Speed AI + OneSaber fix",
-      "FileName": "db-20261230040908-5490.db",
-      "Description": "New Acc AI model_sleep_bl, stars and pp on the 2026-12-19 dump's level (StarDivisor 48.53, PpMultiplier 1.0985, top knee 680), tiny maps' stretch and grind cut, miss cost on the hardest maps (Acc.MissCost 0.4), slider tilt pivoting 1 point under the predicted acc, and the OneSaber correction: predicted lost acc x0.85, x0.85 more with SS (OneSaber against the player's own 10th best, median / 99th percentile 0.807 / 1.078, Standard 0.838 / 1.068). Without the acc reweighter. Players #100 / #1000 18,531 / 15,163, top play 812."
+      "Name": "Dev",
+      "FileName": "db-20261230200451-7192.db",
+      "Description": "Stars and pp on the 2026-12-19 dump's level, Acc AI model_sleep_bl_os_speed with the OneSaber correction. Miss cost weaker (Acc.MissCost 0.15, was 0.4) with worth for every 14+ star map; easy lift on 99%+ predicted maps of 150+ notes; low note nerf (acc rating up to 12% less at 30-250 notes); tech with speed power 1.5 in prod's units (Tech.Scale 13.92, TechWeight 5.325: top tech map SONG REQUEST 16.8); smooth curves on tiny maps (grind cut as a logistic dip, Curve.GrindDipWidth 0.8, FewNotesRamp 0.5). Without the acc reweighter. Players #100 / #1000 18,240 / 15,008, top play 804, 1 play above 800pp."
     },
     {
-      "Name": "OS Speed AI + OneSaber fix AR",
-      "FileName": "db-20261230040953-4967.db",
-      "Description": "New Acc AI model_sleep_bl, stars and pp on the 2026-12-19 dump's level (StarDivisor 48.53, PpMultiplier 1.0985, top knee 680), tiny maps' stretch and grind cut, miss cost on the hardest maps (Acc.MissCost 0.4), slider tilt pivoting 1 point under the predicted acc, and the OneSaber correction: predicted lost acc x0.85, x0.85 more with SS (OneSaber against the player's own 10th best, median / 99th percentile 0.807 / 1.078, Standard 0.838 / 1.068). Acc reweighted and rescored. Players #100 / #1000 18,448 / 14,991, top play 808, 2 plays above 800pp."
+      "Name": "Dev AR",
+      "FileName": "db-20261230200536-4937.db",
+      "Description": "Stars and pp on the 2026-12-19 dump's level, Acc AI model_sleep_bl_os_speed with the OneSaber correction. Miss cost weaker (Acc.MissCost 0.15, was 0.4) with worth for every 14+ star map; easy lift on 99%+ predicted maps of 150+ notes; low note nerf (acc rating up to 12% less at 30-250 notes); tech with speed power 1.5 in prod's units (Tech.Scale 13.92, TechWeight 5.325: top tech map SONG REQUEST 16.8); smooth curves on tiny maps (grind cut as a logistic dip, Curve.GrindDipWidth 0.8, FewNotesRamp 0.5). Acc reweighted and rescored. Players #100 / #1000 18,183 / 14,833, top play 805, 1 play above 800pp, Quiet Water Easy 551, ranks 1000-20000 with a #1 under 4 stars 50."
     }
   ]
 }

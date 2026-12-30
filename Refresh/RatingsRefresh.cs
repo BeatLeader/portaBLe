@@ -147,7 +147,7 @@ public static class RatingsRefresh
         foreach (var lb in leaderboards)
         {
             lb.AccReweight = 0;
-            float Rate(MapRatings r) => (float)AccRating.Rate(r.PredictedAcc, r.PassRating, r.TechRating);
+            float Rate(MapRatings r) => (float)AccRating.Rate(r.PredictedAcc, r.PassRating, r.TechRating, noteCount: lb.NoteCount);
             lb.AccRating = Rate(RatingMath.NomodRatings(lb));
             if (lb.ModifiersRating is ModifiersRating mod)
             {

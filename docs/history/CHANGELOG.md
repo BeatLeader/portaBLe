@@ -276,6 +276,104 @@ nomod, predicted 3%). Against the player's own 10th best, ranks 1-20000, median 
 - A stronger grind cut under 100 notes, for Haachama Channel Normal (86 notes, 5.27 stars against 4.43 on the dump): x notes/100
   took it 726 -> 708 and Quiet Water Easy 551 -> 486. Its problem is the rating, not the curve.
 
+### Easy lift, miss fade and low note nerf (2026-12-30)
+
+Against the 2026-12-19 dump, the same scores (ranks 1-1000) paid by predicted acc, not stars: maps predicted 99-99.2 / 99.2-99.4%
+with 150+ notes 0.95 / 0.90 of the dump at 0.7-3x the predicted error, elite scores (0.5-0.7x) on its level; the Acc AI expects
+7-11% less lost acc than players have there (player-quarter adjusted). Maps under 150 notes predicted 98.5-99% paid 1.09-1.10.
+The miss cost multiplied the acc rating of every score (x1.04 at 12.5-13 stars, x1.11 at 14+), so 13+ star maps (the dump's
+stars) went from 4.4% to 7.0% of the top 20 of ranks 501-2000, who play them at 2.4x the predicted error, while the top 100's
+share fell (15.8% -> 14.8%). All three are smooth (no slope break; `sweep-tech/_smooth2.py`: no curve stops rising, largest
+slope change between neighbouring segments +0.068 in log over the base, at 0.40 there).
+- `Curve.EasyLiftSlope` 0.35 (new): the curve x 1 + 0.35 x (predicted acc - 98.95%, in points), at most +20%, from 150 to 250
+  notes, faded out above the predicted acc by a logistic in the log of the error ratio (half at 0.9x, width 0.35). Width 0.15
+  bent the curve up to x1.8 its slope; under 150 notes it broke tiny maps' curves (against the grind cut) and brought back ranks
+  1000-20000 with a #1 under 4 stars (69 -> 106).
+- `Curve.MissFadeRatio` 2.2 (removed afterwards, see "Weaker miss cost"): the curve takes the miss cost's multiplier back from scores far under the predicted acc (half
+  at 2.2x the predicted error, width 0.15). 1.8 took the top 100's 13+ share to 11.6%.
+- `Acc.NoteNerf` 0.12 (new): the acc rating x 0.88 from 60 to 150 notes, eased in from 30 (tiny maps keep their curve) and out to
+  250. 0.15: changes Hard's top play 711, short maps 0.94 of the dump.
+
+Rerated and acc reweighted (`exp-lift-ar`) against OS Speed AI + OneSaber fix AR (`db-20261230040953-4967`), new / dump by
+predicted acc for ranks 1-1000: 99-99.2% 0.951 -> 0.966, 99.2-99.4% 0.899 -> 0.921 (0.946 before the reweighter), short maps
+98.5-99% 1.094 -> 0.986, 99-99.2% 1.028 -> 0.925. 13+ share of the top 20: ranks 101-500 11.3 -> 10.1% (dump 8.7), 501-2000 7.0
+-> 4.35% (4.4), 2001-5000 3.37 -> 2.21% (2.6), top 100 14.8 -> 13.4% (15.8). Ranks 1000-20000 with a #1 under 4 stars 93 -> 83.
+changes Hard (149 notes, 99.32% on 98.49% predicted, 0.45 of the error) 776 -> 728. 76561198038228156's top 3 (Black Emperor
+Easy, This is SPARTA!!! Easy, Your Best Friend Normal, 47-101 notes) out of their top 4. Players #1 / #100 / #1000 21,736 /
+18,448 / 14,991 -> 21,728 / 18,432 / 14,909; plays above 800pp 2 (top 812), Quiet Water 551. Worse: progression of the top 100
+0.608 -> 0.594 (dump 0.607); maps predicted 99.4%+ with 150-185 notes (Burn Easy, let you Easy, under 3 stars) 0.82 -> 0.75 of
+the dump. Tried: a few notes stretch to 150 / 250 notes (`Curve.FewNotesEnd`): Black Emperor 449 -> 444, it starts flat at the
+predicted acc, where those scores are.
+
+### Miss cost by length (tried, removed), and worth for the highest star maps (2026-12-30)
+
+G4M3-0V3R ExpertPlus (15.51 stars, 1,451 notes, 132 s) paid the top players the most of any 13.5+ star map against their own
+10th best (1.052), with the miss cost at x1.12 though 60% of its best scores are full combos (most 13.5+ maps: 7-40%). On 12+
+star maps the full combo share follows length (duration -0.59, notes -0.55, pass -0.04), and the top 100's better scores lose
+0.38 / 0.34 / 0.66 points to misses on 13+ maps of 124 / 178 / 291 s (`sweep-tech/_missfit.py`, fit x span^0.59). The acc
+reweighter couldn't reach it: the worth fit counts a map only for players whose level is within 0.45 stars, so 6 of the 21 maps
+of 14+ stars had no worth and kept x1.
+- `Acc.MissSpanPower` 0.6: the miss cost x (note span / 172 s)^0.6, within 0.5-1.5, after its cap. Removed with the miss fade
+  (below): the miss cost is an acc rating multiplier again, weaker.
+- `Fit.CeilingPlayers` 100 (new): the worth fit reads a map's stars as at most the 100th highest player's level + Margin. 14+
+  star maps without a worth 6 -> 1 (30 players: 3). At 100 / 300 players G4M3-0V3R's worth is -1.0% / 0.0%: against maps of its
+  stars it isn't over, the whole band is.
+
+Rerated and reweighted (`exp-span-ar`) against `exp-lift-ar`: G4M3-0V3R 15.51 -> 15.02 stars, reweight 1.000 -> 0.978, top play
+812 -> 797, against own 10th best 1.052 -> 1.034. Long maps went up: UmbЯal 14.27 -> 15.05 stars, MELANCHOLY passing into MANIA
+15.31 -> 15.63, Calamitous Demise 14.10 -> 14.48, Count down 321 15.70 -> 16.00, and are now the 13.5+ maps paying the most
+against own 10th best (1.038-1.044). 13+ share of the top 20 (dump stars): top 100 13.4 -> 13.6%, ranks 501-2000 4.35 -> 4.23%.
+Progression of the top 100 0.594 -> 0.583. Top play 812 -> 803. Tried: lowering only (`Acc.MissSpanMax` 1): G4M3-0V3R 15.30
+stars, no worth still, top 805, top 100 progression 0.576.
+
+### Weaker miss cost, and tech's speed power 2 -> 1.5 (2026-12-30)
+
+- The miss fade and the length factor removed: the miss cost multiplies the acc rating as before, weaker. `Acc.MissCost` 0.4 ->
+  0.25. Quick rerates (plain): 13+ star maps (the dump's stars) in the top 20 of the top 100 / ranks 501-2000 13.1 / 6.8% -> 10.6
+  / 5.9% (0.3: 11.5 / 6.2%, 0.2: 10.1 / 5.6%; dump 15.8 / 4.4%); a weaker cost takes the most from the top 100. Top 100
+  progression 0.612 -> 0.584. G4M3-0V3R ExpertPlus top play 812 -> 807.
+- Tech (Analyzer): `Tech.SpeedPower` 2 -> 1.5, `Tech.Scale` 25.3 -> 18.1 (prod's median tech). Against prod, power 2 gave 0.72 of
+  its tech under 2 notes per second and 1.16 over 8 (GET GET DOWN ExpertPlus 16.77 -> 9.94); 1.5 is flat from 3 to 8 notes per
+  second (1.30 under 2, 1.13 over 8), rank correlation with prod 0.935 -> 0.954, GET GET DOWN 12.44. Power 1 / 0.5 gave slow maps
+  2.2 / 3.8 times prod's tech and the top 100's progression 0.584 -> 0.512 / 0.472; a speed reference of 5 (0.522) or
+  `Tech.Power` 0.9 (0.548) did worse than 1.5 (0.573).
+
+Rerated and reweighted (`exp-tech15-ar`) against `exp-lift-ar`: tech 10th / median / 99th percentile 1.44 / 3.94 / 13.12 ->
+2.11 / 4.30 / 12.93 (prod 1.93 / 4.28 / 11.51); kinds' best 10: tech-heavy -1.1 -> -1.7%, acc-heavy -2.7 -> -3.0%. 13+ share of
+the top 20: top 100 13.4 -> 10.7%, ranks 501-2000 4.35 -> 5.62% (dump 15.8 / 4.4%). Top 100 progression 0.594 -> 0.550 (dump
+0.607). G4M3-0V3R 15.51 -> 15.07 stars, top play 812 -> 799. Ranks 1000-20000 with a #1 under 4 stars 83 -> 77. Plays above
+800pp 2 -> 1 (top 805). Players #1 / #100 / #1000 21,728 / 18,432 / 14,909 -> 21,625 / 18,263 / 14,880.
+
+### Miss cost 0.15, and tech in prod's units (2026-12-30)
+
+- `Acc.MissCost` 0.25 -> 0.15. Quick rerates (plain): 13+ star maps (the dump's stars) in the top 20 of ranks 101-500 / 501-2000 /
+  2001-5000 9.5 / 5.4 / 2.7% -> 8.1 / 4.7 / 2.4% (dump 8.7 / 4.4 / 2.6%), of the top 100 9.9 -> 8.1% (dump 15.8%); top 100
+  progression 0.573 -> 0.523 (0.1: 6.8%, 0.507). Goal 6's elite scores don't move: they're measured against the predicted acc less
+  the miss cost.
+- Tech in prod's units: the Analyzer's `Tech.Scale` 18.1 -> 13.92 with `PpFormula.TechWeight` 4.0961 -> 5.325, the same tech pp.
+  The top tech map SONG REQUEST ExpertPlus 21.84 -> 16.8 (prod's top: stasis 17.36), the median 4.30 -> 3.31 (prod 4.28).
+
+Rerated and reweighted (`exp-miss015-ar`) against `exp-tech15-ar`: 13+ share of the top 20, top 100 / 101-500 / 501-2000 /
+2001-5000 10.7 / 10.0 / 5.6 / 2.8% -> 8.8 / 8.9 / 5.0 / 2.6%; G4M3-0V3R ExpertPlus 15.07 -> 14.60 stars, top play 799 -> 784; every
+map of 14+ stars has a worth. Top 100 progression 0.550 -> 0.511 (dump 0.607). Players #1 / #100 / #1000 21,625 / 18,263 / 14,880
+-> 21,549 / 18,181 / 14,834. Plays above 800pp 1 (top 805).
+
+### Smooth curves on tiny maps (2026-12-30)
+
+The curve of maps under 60 notes bent hard just under the predicted acc and flattened just over it (ANOTHER HIM Easy, 24 notes:
+slope 6.6 at 99.4%, 1.5 at 99.7%): the few notes stretch built up over 0.2 of the log of the error ratio, then the grind cut
+dropped the rise from the predicted acc on. It wasn't the low note nerf, a multiplier on the rating.
+
+- The grind cut is a dip instead: `AccCurve.GrindDip` takes the same value off at 100% (1 - keep of the rise from the predicted
+  acc), faded along the acc by a logistic in the log of the error ratio, half at the predicted acc (`Curve.GrindDipCentre` 0),
+  over `Curve.GrindDipWidth` 0.8. `Curve.GrindSoften` removed.
+- `Curve.FewNotesRamp` 0.5 (was a fixed 0.2): the stretch builds up further under the predicted acc.
+
+ANOTHER HIM Easy: slopes 2-3.9 from 99% up, no step that doesn't rise; 100% the same, the predicted acc pays 12% less. Rerated
+and reweighted (`exp-dip-ar`) against `exp-miss015-ar`: maps under 150 notes pay ranks 1-5000 2-4% less, others the same; ranks
+1000-20000 with a #1 under 4 stars 77 -> 50; tiny maps' top plays Naughty little demon 618 -> 610, Quiet Water 551, ANOTHER HIM
+549 -> 539. Players and the 13+ star share unchanged.
+
 ## Acc map top bonus (dev-cleanup)
 
 - Acc-heavy maps paid 4% less at the top than maps of the same stars (Balance Goals specialists' ceiling, -2.8% before speed

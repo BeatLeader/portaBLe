@@ -261,7 +261,9 @@ public static class CurveCheck
         double range = settings.SliderTiltRange;
         if (settings.SliderTilt <= 0 || lb.Curve == null || lb.Curve.Count < 2 || !(lb.PredictedAcc > 0.6 && lb.PredictedAcc < 0.9995)) return 0;
         float acc = (float)(lb.PredictedAcc - settings.SliderTiltAnchor - range);
-        double ratio = AccCurve.ValueAt(acc, lb.Curve) / AccCurve.BaseValue(acc);
+        // Less the easy lift, which the curve also has there
+        double others = AccCurve.LiftOf(acc, new CurveInputs(lb.PredictedAcc, 0, lb.NoteCount));
+        double ratio = AccCurve.ValueAt(acc, lb.Curve) / AccCurve.BaseValue(acc) / others;
         double distance = -range * Math.Tanh(1) * 100;
         return ratio > 0 ? Math.Max(0, Math.Log(ratio) / (settings.SliderTilt * distance)) : 0;
     }
