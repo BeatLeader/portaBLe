@@ -22,6 +22,14 @@ public static class ResearchCommands
             Argument.Value("seed") with { Default = "7" },
             Argument.Value("first plays", "Simulates new players who only have this many"),
         }, "Evaluates the song recommendations on plays hidden from them", EvaluateRecommendations),
+        new("accaieval", new[] { Argument.Database with { Required = true }, Argument.Value("other dbs", "The databases to compare it with, with the same scores.") with { Many = true } }, "Compares the Acc AI of databases: how well they rank maps against the scores without misses of each player and quarter, and the acc reweighter's multipliers", EvaluateAccAi),
+        new("accaicheck", new[]
+        {
+            Argument.Database,
+            Argument.Value("csv", "A training's predictions_val_*.csv") with { Required = true },
+            Argument.Value("max notes") with { Default = "300" },
+            Argument.Value("maps") with { Default = "10" },
+        }, "Runs the Acc AI through RatingAPI on the maps of a training's predictions CSV and compares (the embedded model)", CheckAccAi),
         new("songrecbench", new[] { Argument.Database, Argument.Value("players") with { Default = "10" } }, "Times the song recommendations", BenchmarkRecommendations),
     };
 
@@ -55,6 +63,15 @@ public static class ResearchCommands
         using var db = await args.OpenReadOnly();
         int? firstPlays = args.At(3) is string plays ? int.Parse(plays) : null;
         await RecommendationEvaluation.Run(db, args.IntAt(0, 50), args.At(1) ?? "default", args.IntAt(2, 7), firstPlays);
+    }
+
+    private static Task EvaluateAccAi(CommandArguments args) =>
+        AccAiEvaluation.Run(CommandArguments.WebRoot, new[] { args.DatabasePath }.Concat(args.Others.Select(Path.GetFullPath)).ToList());
+
+    private static async Task CheckAccAi(CommandArguments args)
+    {
+        using var db = await args.OpenReadOnly();
+        await AccAiCheck.Run(db, Path.GetFullPath(args.At(0)!), args.IntAt(1, 300), args.IntAt(2, 10));
     }
 
     private static Task BenchmarkRecommendations(CommandArguments args) =>
