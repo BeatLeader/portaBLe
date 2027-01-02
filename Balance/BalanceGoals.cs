@@ -1,4 +1,5 @@
 using System.Text.Json;
+using portaBLe.Refresh;
 
 namespace portaBLe.Balance;
 
@@ -28,7 +29,7 @@ public static class BalanceGoals
 
     public record LeastUsedMap(string Id, string Name, string Difficulty, float Stars, int Top20, int NearLevelTop20);
 
-    /// <summary>Goal 2, by rank: per player, the rank correlation of stars and pp over all their scores, and pp per star</summary>
+    /// <summary>Goal 2, by rank: per player, the rank correlation of stars and pp over their scores, each weighted as in their total pp (WeightDecay^position), and pp per star</summary>
     public record ProgressionBand(string Ranks, int Players, double MedianCorrelation, double ShareAbove05, double ShareBelow02, double MedianPpPerStar);
 
     /// <summary>
@@ -122,8 +123,12 @@ public static class BalanceGoals
             var stars = list.Select(s => (double)maps[s.Map].Stars).ToArray();
             var pp = list.Select(s => (double)s.Pp).ToArray();
             if (StandardDeviation(stars) < 0.3) continue;
+            // Each score weighted as in the player's total (the list is best first): unweighted, the old low effort plays deep in
+            // the list, which barely count in pp, decided it (a flatter curve on easy maps lowered ranks 101-1000 from 0.637 to
+            // 0.593, while raising it on their best 100 plays)
+            var weights = Enumerable.Range(0, list.Count).Select(i => Math.Pow(ScoresPlayersRefresh.WeightDecay, i)).ToArray();
             var band = RankBands.First(b => rank >= b.Low && rank <= b.High).Name;
-            byBand[band].Add((Spearman(stars, pp), Slope(stars, pp)));
+            byBand[band].Add((WeightedSpearman(stars, pp, weights), Slope(stars, pp)));
         }
         return RankBands.Select(b =>
         {
@@ -295,6 +300,24 @@ public static class BalanceGoals
 
     // Rank correlation, ties at their mean rank
     public static double Spearman(double[] x, double[] y) => Pearson(Ranks(x), Ranks(y));
+
+    // Spearman with each pair weighted: the weighted Pearson correlation of the ranks
+    public static double WeightedSpearman(double[] x, double[] y, double[] weights)
+    {
+        double[] rx = Ranks(x), ry = Ranks(y);
+        double sw = weights.Sum();
+        if (sw <= 0) return double.NaN;
+        double mx = 0, my = 0;
+        for (int i = 0; i < rx.Length; i++) { mx += weights[i] * rx[i]; my += weights[i] * ry[i]; }
+        mx /= sw; my /= sw;
+        double sxy = 0, sxx = 0, syy = 0;
+        for (int i = 0; i < rx.Length; i++)
+        {
+            double dx = rx[i] - mx, dy = ry[i] - my;
+            sxy += weights[i] * dx * dy; sxx += weights[i] * dx * dx; syy += weights[i] * dy * dy;
+        }
+        return sxx > 0 && syy > 0 ? sxy / Math.Sqrt(sxx * syy) : double.NaN;
+    }
 
     private static double[] Ranks(double[] values)
     {
