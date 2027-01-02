@@ -13,6 +13,11 @@ public static class PlayerAdjustedFit
     // Width of the distance term's steps (stars)
     public static double DistanceBin { get; set; } = 0.4498;
     public static int PeriodDays { get; set; } = 182;
+    // Maps above every level but a few players' had almost no scores in range, so no worth, and the acc reweighter kept them at
+    // x1 (4 of the 6 maps of 15+ stars, G4M3-0V3R ExpertPlus among them). The fit reads a map's stars as at most the level of the
+    // CeilingPlayers-th highest player + Margin: those maps count for the best players, as maps at that ceiling. 30 left 3 of
+    // the 21 maps of 14+ stars without a worth, 100 one (Parallel Universe Shifter, 32 scores). 0 = off.
+    public static int CeilingPlayers { get; set; } = 100;
 
     private const int MinPlays = 75;   // ranked plays of a player
     private const int MinPlayerScores = 30;   // in-range scores of a player
@@ -50,6 +55,7 @@ public static class PlayerAdjustedFit
     private static Observations Observe(ScoreSet data, Evaluation e, double[] itemStars, bool[]? players)
     {
         var levels = Levels(data, e, itemStars);
+        itemStars = Capped(data, itemStars, levels);
         var (scores, scoreGroups, groupCount) = GroupByHalfYear(data, ScoresInRange(data, e, itemStars, levels, players));
 
         // Groups with too few scores, then items with too few, are left out
@@ -156,6 +162,17 @@ public static class PlayerAdjustedFit
     }
 
     // Each player's level, with each score at its item's stars
+    // The stars the fit reads (CeilingPlayers): capped at the ceiling, from the levels of players with enough plays
+    private static double[] Capped(ScoreSet data, double[] itemStars, double[] levels)
+    {
+        if (CeilingPlayers <= 0) return itemStars;
+        var ranked = Enumerable.Range(0, data.PlayerCount).Where(p => data.PlayerScores[p].Length > MinPlays)
+            .Select(p => levels[p]).OrderByDescending(l => l).ToArray();
+        if (ranked.Length < CeilingPlayers) return itemStars;
+        double ceiling = ranked[CeilingPlayers - 1] + Margin;
+        return itemStars.Select(stars => double.IsNaN(stars) ? stars : Math.Min(stars, ceiling)).ToArray();
+    }
+
     private static double[] Levels(ScoreSet data, Evaluation e, double[] itemStars)
     {
         var levels = new double[data.PlayerCount];
