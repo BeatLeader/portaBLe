@@ -57,9 +57,10 @@ public class BalanceGoalsModel : BasePageModel
 
     // Goal 1: % of maps in no top 20 of players near their level
     public const double UnusedGood = 1, UnusedWatch = 3;
-    // Goal 2: median weighted correlation of stars and pp. Prod without the acc reweighter (db-20261109002953-6383): 0.22 for
-    // ranks 1-100, 0.39 for 101-1000, 0.27 for 1001-5000, 0.44 for 5001-20,000. Good just under its lowest, as 0.5 was unweighted
-    public const double ProgressionGood = 0.2, ProgressionWatch = 0.1;
+    // Goal 2: median weighted correlation of stars and pp. Prod without the acc reweighter (db-20270102000153-5570): 0.26 for
+    // ranks 1-100, 0.39 for 101-1000, 0.29 for 1001-5000, 0.45 for 5001-20,000. Good just under its lowest and Watch at 0.6x
+    // Good, as 0.5 and 0.3 were unweighted
+    public const double ProgressionGood = 0.25, ProgressionWatch = 0.15;
     // Goal 3: % from the reference, by kind
     public const double KindGood = 2, KindWatch = 4;
     // Goal 4: % from all 6+ star maps at the same accuracy

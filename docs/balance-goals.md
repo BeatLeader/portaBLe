@@ -10,9 +10,9 @@ needs. These checks look at what worth can't, from the stored scores:
    each weighted as in their total pp (0.965^position), and the pp per star (unweighted), by rank. Above 0.3 pp clearly rises; under
    0 it's flat. Unweighted until 2027-01-02: the old low effort plays deep in a player's list, which barely count in pp, decided it
    (a flatter acc curve on easy maps lowered ranks 101-1000 from 0.637 to 0.593 unweighted while raising it on their best 100 plays).
-   Good from 0.2, Watch from 0.1: just under Prod without the acc reweighter (`db-20261109002953-6383`: 0.22 for ranks 1-100, 0.39
-   for 101-1000, 0.27 for 1001-5000, 0.44 for 5001-20,000). 0.3 and 0 give the same shares of its players as 0.5 and 0.2 unweighted
-   (68% and 4%).
+   Good from 0.25, Watch from 0.15: just under Prod without the acc reweighter (`db-20270102000153-5570`: 0.26 for ranks 1-100,
+   0.39 for 101-1000, 0.29 for 1001-5000, 0.45 for 5001-20,000), Watch at 0.6x Good as before. 0.3 and 0 give the same shares of its
+   players as 0.5 and 0.2 unweighted (69% and 4%).
 3. **The same realistic ceiling on every kind of map.** Specialists: each player's mean of their best 20 plays on a kind of 6+ star
    map, for the best 10 and the 100th, compared with as many random 6+ star maps of the same stars, half star by half star (5 draws).
    A kind with fewer maps leaves less to choose from, and the ceiling depends on the stars.

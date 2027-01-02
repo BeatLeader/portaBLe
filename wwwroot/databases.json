@@ -3,13 +3,13 @@
   "Databases": [
     {
       "Name": "Prod",
-      "FileName": "db-20261109002953-6383.db",
-      "Description": "Production, without the acc reweighter"
+      "FileName": "db-20270102162630-7724.db",
+      "Description": "BeatLeader's 2026-12-19 dump rerated with production's code (prod-base: RatingAPI 757d5d9, Analyzer e3b5ec5 with the NJS parity model), without the acc reweighter. Pass, tech and predicted acc identical to BeatLeader's; acc ratings without its reweighter's multipliers."
     },
     {
       "Name": "Prod (AR)",
-      "FileName": "db-20261109003033-3939.db",
-      "Description": "Production, acc reweighted"
+      "FileName": "db-20270102162721-9890.db",
+      "Description": "BeatLeader's 2026-12-19 dump with its own ratings (production, acc reweighted), rescored with prod-base."
     }
   ]
 }

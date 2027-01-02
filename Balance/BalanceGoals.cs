@@ -49,7 +49,7 @@ public static class BalanceGoals
     public const double NearLevelStars = 1.5;
     public const int ProgressionMinScores = 50;
     // A player's weighted correlation above which their pp clearly rises, and under which it's flat: the same shares of Prod's
-    // players ranked 1-20,000 (68% and 4%, db-20261109002953-6383) as 0.5 and 0.2 gave unweighted
+    // players ranked 1-20,000 (69% and 4%, db-20270102000153-5570) as 0.5 and 0.2 gave unweighted
     public const double ProgressionRising = 0.3, ProgressionFlat = 0;
     public const int CeilingPlays = 20;
     public const int TopPlayers = 10;

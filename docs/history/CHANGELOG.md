@@ -20,8 +20,11 @@ corrections, curves, miss cost, OneSaber corrections, speed weighted tech, the r
 - The acc reweighter centered on the maps around each map's stars instead of its star range.
 - RatingAPI `757d5d9` (`prod-njs`, 2027-01-02): `089f26e` with Analyzer back to `e3b5ec5`, production's parity model trained with the
   NJS. `089f26e` pinned `47372b4`, whose parity model doesn't use the NJS, so prod-base didn't rate like production.
-- Goal 2 weighted as in the player's total pp, with Good / Watch 0.2 / 0.1 fitted on Prod without the acc reweighter.
-- Databases: Prod `db-20261109002953-6383` and Prod (AR) `db-20261109003033-3939`, both on S3.
+- Goal 2 weighted as in the player's total pp, with Good / Watch 0.25 / 0.15 fitted on Prod without the acc reweighter.
+- Databases (on S3): Prod `db-20270102162630-7724`, the 2026-12-19 dump rerated with prod-base without the reweighter, and Prod (AR)
+  `db-20270102162721-9890`, BeatLeader's own ratings. Checked on 12 maps against BeatLeader's live API: the same pass, tech and
+  predicted acc, and acc (AR: exactly; Prod: without the reweighter's multipliers). `db-20261109002953-6383` / `-3939` (November's
+  Dev Acc) have other pass and predicted acc ratings.
 - Worth for the highest star maps (`Fit.CeilingPlayers` 100).
 - Clicking a dot on the score graphs opens its leaderboard.
 - `global.json` pins the .NET 9 SDK: .NET 11's Razor doesn't compile the Balance Goals page.
