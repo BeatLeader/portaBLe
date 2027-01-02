@@ -30,7 +30,7 @@ public static class BalanceGoals
     public record LeastUsedMap(string Id, string Name, string Difficulty, float Stars, int Top20, int NearLevelTop20);
 
     /// <summary>Goal 2, by rank: per player, the rank correlation of stars and pp over their scores, each weighted as in their total pp (WeightDecay^position), and pp per star</summary>
-    public record ProgressionBand(string Ranks, int Players, double MedianCorrelation, double ShareAbove05, double ShareBelow02, double MedianPpPerStar);
+    public record ProgressionBand(string Ranks, int Players, double MedianCorrelation, double ShareRising, double ShareFlat, double MedianPpPerStar);
 
     /// <summary>
     /// Goal 3, by kind of map (6+ stars): the best players' mean of their 20 best plays there, against random sets of as many
@@ -48,6 +48,9 @@ public static class BalanceGoals
     public const int TopPlays = 20;
     public const double NearLevelStars = 1.5;
     public const int ProgressionMinScores = 50;
+    // A player's weighted correlation above which their pp clearly rises, and under which it's flat: the same shares of Prod's
+    // players ranked 1-20,000 (68% and 4%, db-20261109002953-6383) as 0.5 and 0.2 gave unweighted
+    public const double ProgressionRising = 0.3, ProgressionFlat = 0;
     public const int CeilingPlays = 20;
     public const int TopPlayers = 10;
     public const double KindMinStars = 6;
@@ -134,8 +137,8 @@ public static class BalanceGoals
         {
             var v = byBand[b.Name];
             return new ProgressionBand(b.Name, v.Count, Median(v.Select(x => x.Correlation)),
-                v.Count > 0 ? v.Count(x => x.Correlation > 0.5) / (double)v.Count : 0,
-                v.Count > 0 ? v.Count(x => x.Correlation < 0.2) / (double)v.Count : 0,
+                v.Count > 0 ? v.Count(x => x.Correlation > ProgressionRising) / (double)v.Count : 0,
+                v.Count > 0 ? v.Count(x => x.Correlation < ProgressionFlat) / (double)v.Count : 0,
                 Median(v.Select(x => x.Slope)));
         }).ToList();
     }

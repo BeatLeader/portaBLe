@@ -178,7 +178,7 @@
     </p>
     <table class="table table-sm table-bordered">
         <thead class="table-light"><tr><th>Player ranks</th><th>Players</th><th>Typical player (@Model.Name1)</th>@if (two) { <th>Typical player (@Model.Name2)</th> }
-            <th>Players whose pp clearly rises</th><th>Players whose pp is flat</th><th>pp per star</th></tr></thead>
+            <th>Players whose pp clearly rises (above @BalanceGoals.ProgressionRising)</th><th>Players whose pp is flat (under @BalanceGoals.ProgressionFlat)</th><th>pp per star</th></tr></thead>
         <tbody>
             @foreach (var a in r1.Progression)
             {
@@ -190,8 +190,8 @@
                     <td>@a.Players.ToString("N0")</td>
                     <td>@Value(a.MedianCorrelation, "0.00", S(a.MedianCorrelation))</td>
                     @if (two) { <td>@Value(b?.MedianCorrelation, "0.00", S(b?.MedianCorrelation))</td> }
-                    <td>@Plain(a.ShareAbove05 * 100, "0", "%")</td>
-                    <td>@Plain(a.ShareBelow02 * 100, "0", "%")</td>
+                    <td>@Plain(a.ShareRising * 100, "0", "%")</td>
+                    <td>@Plain(a.ShareFlat * 100, "0", "%")</td>
                     <td>@Plain(a.MedianPpPerStar, "0")</td>
                 </tr>
             }
