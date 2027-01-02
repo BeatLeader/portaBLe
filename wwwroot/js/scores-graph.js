@@ -1,6 +1,6 @@
 // The Weighted and Unweighted Scores Graph pages. window.scoresGraph is set by the page.
 
-// Data: { count, dots: { field: [...] }, bins: { xField: { count, at, yField: [...] } } } (Services/ScoresGraphData)
+// Data: { count, dots: { field: [...] }, dotMaps: { ids, names, at: [...], speed: [...] }, bins: { xField: { count, at, yField: [...] } } } (Services/ScoresGraphData)
 let data = null;
 // The "Compare with" database's data (same filters), null when none is picked
 let compareData = null;
@@ -181,6 +181,21 @@ function renderStarBands(d, cmp, yField, mainName) {
     document.getElementById('bandsBody').innerHTML = rows.join('');
 }
 
+// The leaderboard page's modifier for a dot's speed (ScoresGraphData.DotMaps)
+const SPEEDS = ['none', 'SS', 'FS', 'SFS'];
+
+// What makes a trace's dots show their map on hover and open its leaderboard on click
+function dotLinks(d, db, xField, yField) {
+    const maps = d.dotMaps;
+    if (!maps) return {};
+    return {
+        text: maps.at.map((m, i) => maps.names[m] + (maps.speed[i] ? ` (${SPEEDS[maps.speed[i]]})` : '')),
+        customdata: maps.at.map((m, i) =>
+            `/leaderboard/${encodeURIComponent(maps.ids[m])}?modifier=${SPEEDS[maps.speed[i]]}&db=${encodeURIComponent(db)}`),
+        hovertemplate: `%{text}<br>${getAxisLabel(xField)}: %{x:.2f}<br>${getAxisLabel(yField)}: %{y:${yField === 'acc' ? '.2%' : '.1f'}}<extra></extra>`,
+    };
+}
+
 function renderPlot(d, xField, yField, percent) {
     const cmp = compareData && compareData.count ? compareData : null;
     document.getElementById('compareMagicRow').style.display = 'none';
@@ -208,7 +223,8 @@ function renderPlot(d, xField, yField, percent) {
         mode: 'markers',
         type: 'scattergl',
         marker: { size: 4, color: 'blue', opacity: 0.2 },
-        name: cmp ? `Points: ${mainName}` : 'Points'
+        name: cmp ? `Points: ${mainName}` : 'Points',
+        ...dotLinks(d, MAIN_DB, xField, yField)
     };
 
     const ra = computeRollingAverage(d.bins[xField], yField, percent);
@@ -236,7 +252,8 @@ function renderPlot(d, xField, yField, percent) {
             type: 'scattergl',
             marker: { size: 4, color: '#e67e22', opacity: 0.2 },
             name: `Points: ${compareName}`,
-            visible: cmp.tagCompare ? true : 'legendonly'
+            visible: cmp.tagCompare ? true : 'legendonly',
+            ...dotLinks(cmp, cmp.db || MAIN_DB, xField, yField)
         });
         traces.push({
             x: cra.xs,
@@ -275,6 +292,11 @@ function redraw() {
 }
 
 redraw();
+// A click on a dot opens its leaderboard, in a new tab so the graph keeps its zoom. The averages have no customdata.
+document.getElementById('myPlot').on('plotly_click', ev => {
+    const link = ev.points.find(p => p.customdata)?.customdata;
+    if (link) window.open(link, '_blank');
+});
 document.getElementById('xSelect').addEventListener('change', redraw);
 document.getElementById('ySelect').addEventListener('change', redraw);
 document.getElementById('rollingPercent').addEventListener('change', function() {

@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 namespace portaBLe.Services;
 
 // Data for the Weighted and Unweighted Scores Graph pages, from the Top Scores cache:
-// - dots: the filtered scores, thinned to one per cell of a stars x pp grid
+// - dots: the filtered scores, thinned to one per cell of a stars x pp grid, and dotMaps: the map and speed modifier of each
 // - bins: the averages of all of them, per x axis, in bins of equal count. The page averages neighbouring bins, so changing its
 //   window doesn't reload anything.
 public static class ScoresGraphData
@@ -178,11 +178,13 @@ public static class ScoresGraphData
             ys[4][k] = Finite(d.TechPp(i) * w);
         }
 
+        var shown = DotScores(xs[0], ys[0], n);
         return new
         {
             building,
             count = n,
-            dots = Dots(xs, ys, n),
+            dots = Dots(xs, ys, shown),
+            dotMaps = DotMaps(d, shown.Select(k => selected[k]).ToList()),
             bins = Bins(xs, ys, n),
             starBands = StarBands(xs[0], ys, n),
         };
@@ -222,14 +224,12 @@ public static class ScoresGraphData
     // JSON can't hold NaN / infinity
     private static float Finite(float v) => float.IsFinite(v) ? v : 0f;
 
-    // One score per cell of a 500 x 500 stars x pp grid (the first one met), each field as a column
-    private static Dictionary<string, List<float>> Dots(float[][] xs, float[][] ys, int n)
+    // One score per cell of a 500 x 500 stars x pp grid (the first one met)
+    private static List<int> DotScores(float[] gx, float[] gy, int n)
     {
-        var dots = new Dictionary<string, List<float>>();
-        foreach (var key in XFields.Concat(YFields)) dots[key] = new List<float>();
-        if (n == 0) return dots;
+        var shown = new List<int>();
+        if (n == 0) return shown;
 
-        float[] gx = xs[0], gy = ys[0];
         float minX = gx.Min(), maxX = gx.Max(), minY = gy.Min(), maxY = gy.Max();
         double xBin = (maxX - minX) / (double)GridBins, yBin = (maxY - minY) / (double)GridBins;
         if (xBin <= 0) xBin = 1;
@@ -242,10 +242,33 @@ public static class ScoresGraphData
             int yi = Math.Clamp((int)((gy[k] - minY) / yBin), 0, GridBins - 1);
             if (grid[xi * GridBins + yi]) continue;
             grid[xi * GridBins + yi] = true;
-            for (int a = 0; a < XFields.Length; a++) dots[XFields[a]].Add(MathF.Round(xs[a][k], 3));
-            for (int a = 0; a < YFields.Length; a++) dots[YFields[a]].Add(MathF.Round(ys[a][k], a == 1 ? 5 : 2));
+            shown.Add(k);
         }
+        return shown;
+    }
+
+    // The dots' values, each field as a column
+    private static Dictionary<string, float[]> Dots(float[][] xs, float[][] ys, List<int> shown)
+    {
+        var dots = new Dictionary<string, float[]>();
+        for (int a = 0; a < XFields.Length; a++) dots[XFields[a]] = shown.Select(k => MathF.Round(xs[a][k], 3)).ToArray();
+        for (int a = 0; a < YFields.Length; a++) dots[YFields[a]] = shown.Select(k => MathF.Round(ys[a][k], a == 1 ? 5 : 2)).ToArray();
         return dots;
+    }
+
+    // The leaderboard each dot links to. at: its index in ids and names, speed: 0 none, 1 SS, 2 FS, 3 SFS
+    private static object DotMaps(TopScoresSnapshot d, List<int> scores)
+    {
+        var maps = scores.Select(i => (int)d.Map[i]).Distinct().ToList();
+        var index = new Dictionary<int, int>(maps.Count);
+        for (int m = 0; m < maps.Count; m++) index[maps[m]] = m;
+        return new
+        {
+            ids = maps.Select(m => d.Maps[m].Id).ToArray(),
+            names = maps.Select(m => $"{d.Maps[m].Name} - {d.Maps[m].Difficulty}").ToArray(),
+            at = scores.Select(i => index[d.Map[i]]).ToArray(),
+            speed = scores.Select(i => d.Speed(i)).ToArray(),
+        };
     }
 
     // Per x axis: the scores sorted by it, cut into equal-count bins; each bin's count, mean x and mean of every y
