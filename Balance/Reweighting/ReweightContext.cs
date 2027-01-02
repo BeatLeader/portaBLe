@@ -20,8 +20,8 @@ public sealed class ReweightContext
     // The maps without multipliers: their stars, and what kind of map they are
     public readonly ScoreSet Unweighted;
     public readonly Measurement Start;
-    // Each map's star range without multipliers: each range keeps its own center
-    public readonly int[] BaseBand;
+    // Each map's stars without multipliers: the center (Centers) and the kind's star term (StarFeatures) follow them
+    public readonly double[] BaseStars;
     // The part of each map's worth response its acc pp share explains: max(acc share, MinAccShare)
     public readonly double[] Prior;
     // Under MinNotes or MinWorthScores: kept at x1
@@ -54,7 +54,7 @@ public sealed class ReweightContext
             BaseModAcc[i, 2] = mod.SFAccRating / stored;
         }
         Unweighted = WithMultipliers(new double[MapCount], null);
-        BaseBand = Unweighted.Maps.Select(m => m.StarBand).ToArray();
+        BaseStars = Unweighted.Maps.Select(m => (double)m.Stars).ToArray();
         Lowest = Enumerable.Repeat(-Bound, MapCount).ToArray();
         Highest = Enumerable.Repeat(Bound, MapCount).ToArray();
         // A map without a predicted acc counts as all acc
@@ -111,51 +111,93 @@ public sealed class ReweightContext
         return Loaded.WithMaps(maps);
     }
 
-    // The multipliers with each star range's median map back at x1, within the maps' bounds. maps: those that move, the others
-    // are x1. Median rather than mean (log): what only moves one way (low star tolerance, limiters) shifts the mean, and
-    // removing that would move every map of the range.
+    // The multipliers with the median map around each map's stars back at x1 (Centers), within the maps' bounds. maps: those
+    // that move, the others are x1.
     public double[] Center(double[] logM, bool[] maps)
     {
-        var medians = BandMedians(logM, maps);
-        return logM.Select((v, i) => maps[i] ? Bounded(i, v - medians[BaseBand[i]]) : 0).ToArray();
+        var centers = Centers(logM, maps);
+        return logM.Select((v, i) => maps[i] ? Bounded(i, v - centers[i]) : 0).ToArray();
     }
 
-    // Each star range's median multiplier
-    public Dictionary<int, double> BandMedians(double[] logM, bool[] maps)
+    // Each map's center: the weighted median multiplier of the maps around its stars (Gaussian kernel, CenterBandwidth). Median
+    // rather than mean (log): what only moves one way (low star tolerance, limiters) shifts the mean, and removing that would move
+    // every map around those stars. Smooth rather than one per star range: with a step, the fit buffed the top of each range and
+    // nerfed the bottom (worth's reference is smooth, so a range moved as a block shows at its edges), and maps bunched at whole stars.
+    public double[] Centers(double[] logM, bool[] maps)
     {
-        return Enumerable.Range(0, logM.Length).Where(i => maps[i]).GroupBy(i => BaseBand[i]).ToDictionary(g => g.Key, g =>
+        var used = Enumerable.Range(0, logM.Length).Where(i => maps[i]).OrderBy(i => logM[i]).ToArray();
+        var centers = new double[logM.Length];
+        if (used.Length == 0) return centers;
+        double h = CenterBandwidth, step = h / 10;
+        double low = used.Min(i => BaseStars[i]), high = used.Max(i => BaseStars[i]);
+        int points = (int)Math.Ceiling((high - low) / step) + 1;
+        var grid = new double[points];
+        Parallel.For(0, points, g =>
         {
-            var sorted = g.Select(i => logM[i]).OrderBy(v => v).ToList();
-            int n = sorted.Count;
-            return n % 2 == 1 ? sorted[n / 2] : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
+            double at = low + g * step, total = 0;
+            var weights = new double[used.Length];
+            for (int k = 0; k < used.Length; k++)
+            {
+                double d = (BaseStars[used[k]] - at) / h;
+                if (Math.Abs(d) < 4) total += weights[k] = Math.Exp(-0.5 * d * d);
+            }
+            double half = total / 2, sum = 0;
+            for (int k = 0; k < used.Length; k++)
+            {
+                sum += weights[k];
+                if (sum < half) continue;
+                grid[g] = logM[used[k]];
+                break;
+            }
         });
+        // Between the grid's points: linear
+        for (int i = 0; i < logM.Length; i++)
+        {
+            double position = Math.Clamp((BaseStars[i] - low) / step, 0, points - 1);
+            int g = Math.Max(Math.Min((int)position, points - 2), 0);
+            centers[i] = points > 1 ? grid[g] + (grid[g + 1] - grid[g]) * (position - g) : grid[0];
+        }
+        return centers;
     }
 
     public double Bounded(int map, double logM) => Math.Clamp(logM, Lowest[map], Highest[map]);
 
-    // Per map, what tells its kind: pass and tech pp shares, predicted acc, OneSaber, then one indicator per star range (which
-    // also stand for the intercept)
+    // Per map, what tells its kind: pass and tech pp shares, predicted acc, OneSaber, then its stars (StarFeatures, which also
+    // stand for the intercept)
     public double[][] KindFeatures()
     {
         var data = Unweighted;
         int mapCount = data.Maps.Length;
-        var bands = BaseBand.Distinct().OrderBy(b => b).ToList();
+        var stars = StarFeatures();
         var features = new double[mapCount][];
         Parallel.For(0, mapCount, m =>
         {
             var lb = data.Maps[m].Leaderboard;
             var shares = PpShares.Of(lb) ?? default;
             var row = new List<double> { shares.Pass, shares.Tech, lb.PredictedAcc * 100, data.Maps[m].IsOneSaber ? 1 : 0 };
-            foreach (var b in bands) row.Add(BaseBand[m] == b ? 1 : 0);
+            row.AddRange(stars[m]);
             features[m] = row.ToArray();
         });
         return features;
     }
 
-    // Per map, one indicator per star range
-    public double[][] BandFeatures()
+    // Per map, its stars as a line through every whole star: one tent per whole star, 1 there and 0 at the next ones, so that
+    // the weights add up to 1 and a fit on them is continuous in stars. Flat past the last star range's start. Tents no map
+    // touches are left out.
+    public double[][] StarFeatures()
     {
-        var bands = BaseBand.Distinct().OrderBy(b => b).ToList();
-        return BaseBand.Select(band => bands.Select(b => band == b ? 1.0 : 0.0).ToArray()).ToArray();
+        int knots = StarRanges.Count;
+        var rows = BaseStars.Select(stars =>
+        {
+            var row = new double[knots];
+            double position = Math.Clamp(stars / StarRanges.Width, 0, knots - 1);
+            int k = Math.Min((int)position, knots - 2);
+            double t = position - k;
+            row[k] = 1 - t;
+            row[k + 1] = t;
+            return row;
+        }).ToArray();
+        var touched = Enumerable.Range(0, knots).Where(k => rows.Any(r => r[k] > 0)).ToArray();
+        return rows.Select(r => touched.Select(k => r[k]).ToArray()).ToArray();
     }
 }

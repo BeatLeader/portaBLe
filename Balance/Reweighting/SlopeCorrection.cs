@@ -99,7 +99,7 @@ public sealed class SlopeCorrection
         return result;
     }
 
-    // Each slope's term: minus how far the map's feature is from its star range's mean, in within-range standard deviations, over
+    // Each slope's term: minus how far the map's feature is from what maps of its stars average (StarFeatures), in standard deviations, over
     // its Prior (0 for the maps that don't move)
     private double[][] BuildTerms()
     {
@@ -107,11 +107,14 @@ public sealed class SlopeCorrection
         var shares = PpShares.Of(Context.Unweighted);
         var features = new Func<int, double>[] { i => shares[i]?.Pass ?? 0, i => shares[i]?.Tech ?? 0, i => (double)maps[i].Leaderboard.PredictedAcc * 100 };
         var moved = Enumerable.Range(0, maps.Length).Where(i => Context.Moves[i]).ToArray();
+        var stars = Context.StarFeatures();
+        var weight = Context.Moves.Select(m => m ? 1.0 : 0.0).ToArray();
+        double?[] values(Func<int, double> feature) => Enumerable.Range(0, maps.Length).Select(i => (double?)feature(i)).ToArray();
         return features.Select(feature =>
         {
-            var means = moved.GroupBy(i => Context.BaseBand[i]).ToDictionary(g => g.Key, g => g.Sum(feature) / g.Count());
+            var residual = LinearAlgebra.Residuals(stars, values(feature), weight);
             var deviation = new double[maps.Length];
-            foreach (int i in moved) deviation[i] = feature(i) - means[Context.BaseBand[i]];
+            foreach (int i in moved) deviation[i] = residual[i]!.Value;
             double squares = moved.Sum(i => deviation[i] * deviation[i]);
             double sd = squares > 0 ? Math.Sqrt(squares / moved.Length) : 1;
             var term = new double[maps.Length];

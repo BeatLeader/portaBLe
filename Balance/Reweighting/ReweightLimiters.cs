@@ -41,10 +41,10 @@ public static class ReweightLimiters
             context.Log($"worth limiter: round {round}: {over} maps past +-{WorthLimit:0.000}, worth spread {measured.Balance.WorthSpread:0.0000}");
             if (over == 0 || round == WorthLimitRounds) return Result(context, "worth limiter", kept, logM, cut, measured);
 
-            // Each star range's median map is x1 again, by shifting the maps not cut
-            var medians = context.BandMedians(logM, context.Moves);
+            // The median map around each map's stars is x1 again, by shifting the maps not cut
+            var centers = context.Centers(logM, context.Moves);
             for (int i = 0; i < mapCount; i++)
-                if (context.Moves[i] && !cut[i]) logM[i] = context.Bounded(i, logM[i] - medians[context.BaseBand[i]]);
+                if (context.Moves[i] && !cut[i]) logM[i] = context.Bounded(i, logM[i] - centers[i]);
         }
     }
 

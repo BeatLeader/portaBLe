@@ -21,14 +21,16 @@ Run it with `accreweight rescore <file.db>`. It writes the multipliers to `Leade
 6. **Balance guard** (`BalanceGuard`). If the result made the balance worse than the tolerances allow, lower strengths are tried, then
    nothing changes.
 
-Each star range's median map stays at x1. Median and not mean, because what only moves maps one way (low star tolerance, limiters) shifts
-the mean, and removing that would move the whole range.
+The median map around each map's stars (`CenterBandwidth`) stays at x1. Median and not mean, because what only moves maps one way (low star
+tolerance, limiters) shifts the mean, and removing that would move every map around those stars. Stars enter the kind fit and the slope
+correction as a line through every whole star (`ReweightContext.StarFeatures`), not one step per star range.
 
 ## Settings
 
 | Setting | Why |
 |---|---|
 | `Applied` 0.7 | The full correction was too strong for players. It's part of the targets: later passes undo the first one's drift, so scaling the finished fit instead would drift the balance more than the whole. |
+| `CenterBandwidth` 0.5 | Stars around a map whose median is kept at x1. Wider than worth's reference (0.225), so what it takes out is what worth can't see anyway. |
 | `Strengths` | Fixed steps oscillate, because worth responds non-linearly. About 1.3 closes a map's gap in one pass. |
 | `MinNotes` 115 | Short maps have a low worth because players can't reach the steep top of their curve, not because of their acc rating. A buff would only raise what a 100% pays. |
 | `MinWorthScores` 40 | Under it the gap is all noise. |
@@ -48,3 +50,6 @@ the mean, and removing that would move the whole range.
 - Aiming the fit at the start's slopes minus the real stars' drift, or freezing stars at the last fit's: the drift grows with the correction,
   or maps without a gap get moved.
 - Centering star ranges on their mean: see above.
+- Centering each star range on its median, and one indicator per range in the kind fit: a range moved as a block shows at its edges
+  against worth's smooth reference, so the fit buffed the top of every range and nerfed the bottom (+-1.5%), and maps bunched at whole
+  stars.

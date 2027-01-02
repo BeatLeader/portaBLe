@@ -10,6 +10,7 @@ public static class ReweightSettings
     public static int CandidateParallelism { get; set; } = 4;   // strengths measured at once (about 150 MB each)
     public static double Applied { get; set; } = 0.7;   // fraction of each map's gap that is closed
     public static int HeldOutSplits { get; set; } = 3;   // splits of the players that decide how far to fit
+    public static double CenterBandwidth { get; set; } = 0.5;   // stars around a map whose median multiplier is kept at x1
 
     // Maps that keep x1: too few notes, or a worth from too few scores
     public static int MinNotes { get; set; } = 115;
