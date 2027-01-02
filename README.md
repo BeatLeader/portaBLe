@@ -66,7 +66,8 @@ dotnet run -c Release -- accreweight wwwroot/test.db rescore
 
 | Change | Commands |
 |---|---|
-| Analyzer, Acc AI | `rerate`, then `accreweight rescore` |
+| Analyzer | `rerate`, then `accreweight rescore` |
+| Acc AI only | `reaccai`, then `accreweight rescore` |
 | Acc rating | `reacc`, then `accreweight rescore` |
 | Acc curves | `recurve` |
 | pp formula | `rescore` |
@@ -91,9 +92,10 @@ These change the database. Times are for the 4,000 ranked maps and 4.4 million s
 
 | Command | What it does |
 |---|---|
-| `rerate [db]` | Rates every map again with the Analyzer and the Acc AI, then rescores. Clears the acc reweighter's multipliers. About 10 minutes: every map is rated without modifier and with each speed modifier. |
+| `rerate [db] [quick]` | Rates every map again with the Analyzer and the Acc AI, then rescores. Clears the acc reweighter's multipliers. About 10 minutes: every map is rated without modifier and with each speed modifier. |
+| `reaccai [db]` | Runs the Acc AI again on every map and stores only what follows from it (predicted acc, acc ratings, curves, stars), keeping the Analyzer's pass, tech and statistics, then rescores. For a new `model_sleep_bl.onnx`. Clears the acc reweighter's multipliers. About 10 minutes. |
 | `accreweight [db] [rescore]` | Runs the [acc reweighter](docs/acc-reweighter.md): scales the maps' acc ratings so they're worth about the same to players. Report in `wwwroot/acc-reweight.json`. Add `rescore`, or the scores keep their old pp. |
-| `rescore [db]` | Stars, score pp, players' pp and ranks, leaderboard data, styles, statistics and the Top Scores cache, from the ratings as they are. About 2 minutes, which the other commands that rescore take too. |
+| `rescore [db] [quick]` | Stars, score pp, players' pp and ranks, leaderboard data, styles, statistics, the balance goals and the Top Scores cache, from the ratings as they are. About 2.5 minutes, which the other commands that rescore take too. `quick` (any of the commands that rescore): only stars, scores, players, worth and the balance goals, in 45 seconds, for experiments; the rest of the website's data is left stale. |
 | `recurve [db]` | Builds every map's acc curve again, then rescores. Analyzes the maps again (the curve depends on their sliders). About 3 minutes. |
 | `reacc [db]` | Computes the acc ratings again from the stored predicted acc, pass and tech, then rescores. Clears the reweighter's multipliers. |
 | `pipeline [db]` | All of it: rates, reweights, rescores, then runs `balancetune constants`. |
@@ -115,6 +117,7 @@ does all but the first four, which read the map files or the manual tags.
 | `notecounts [db]` | The note counts, and the time between the first and last note |
 | `leaderboards [db]` | Everything on the leaderboards that comes from their scores, with the two below |
 | `worth [db]` | The maps' [worth](docs/worth.md) |
+| `goals [db]` | The checks of the [Balance Goals](docs/balance-goals.md) page |
 | `balancemetrics [db]` | The Balance view of the Leaderboards page and the empirical stars |
 | `styles [db]` | The players' styles |
 | `stats [db]` | The Database Metrics page |
@@ -125,7 +128,7 @@ These don't change the database.
 
 | Command | What it does |
 |---|---|
-| `balancetune [db] [constants\|formula]` | Finds the rating constants that make every kind of map worth the same (`balance-tuning.json`), and tries values of the pp formula (`pp-formula.json`). Both are shown on the Balance Tuning page. Nothing is applied: copy the values you want to the code. `constants` or `formula` runs only one. |
+| `balancetune [db] [constants\|formula]` | Finds the rating constants that make every kind of map worth the same (`balance-tuning.json`), checks the top 10's acc against the acc ratings' input by kind of map ([acc shortfall](docs/worth.md#acc-shortfall-check)), and tries values of the pp formula (`pp-formula.json`). Both are shown on the Balance Tuning page. Nothing is applied: copy the values you want to the code. `constants` or `formula` runs only one. |
 | `worthspread [db]` | Prints how uneven the maps' worth is, by stars and by kind of map. The quickest way to see if a change made the balance better. |
 | `worthnoise [db] [quantile ...]` | Prints the measurement noise of the worth, for the reweighter's `NoisePerScore`. Quantiles 0 (mean) and 0.75 by default. |
 | `compare <db> <other db>` | Puts the maps and top players of two databases with the same scores side by side in `wwwroot/model-comparison.json`. |
@@ -168,6 +171,8 @@ These don't change the database, and write to `wwwroot/`.
 | `paritysample [db]` | Picks maps to check the parity on (`parity-sample.txt`), for `BLReplaysPrepare parity` of `beatsaber-replays-ai-2` to read replays of |
 | `paritycheck [db] [Parity=dp]` | Compares the Analyzer's parity, resets and swing directions with what top players do (`parity-check.json`, `parity-swings.json.gz`). Reads the replay data in `../beatsaber-replays-ai-2/parity2`. `Parity=dp` checks the older predictor instead of the model. |
 | `songreceval [db] [players] [set] [seed] [first plays]` | Hides players' latest scores and measures how well the [song recommendations](docs/song-recommendations.md) find them. 50 players, set `default` and seed 7 by default. With *first plays*, simulates new players who only have that many. |
+| `accaieval <db> <other db ...>` | Compares the Acc AI of databases with the same scores the way the models are compared in training: nomod scores without misses, each one's error ln(lost acc) - ln(predicted lost acc) less the average of the same player's scores in that calendar quarter (at least 3), averaged per map (at least 8 scores), RMS over the maps as a share of the lost acc. By kind of map (top 50 acc, doubles, length, type), with each one's noise floor and paired bootstrap intervals against the first database. Also the acc reweighter's multipliers by kind of map. `accai-eval.txt`, and `accai-eval.csv` per map. |
+| `accaicheck [db] <csv> [max notes] [maps]` | Runs the embedded Acc AI through RatingAPI on the maps of a training's `predictions_val_*.csv` and compares, to catch a windowing or input mismatch. |
 | `songrecbench [db] [players]` | Times the song recommendations, for 10 players by default |
 
 ### Settings
