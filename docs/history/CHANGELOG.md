@@ -8,7 +8,7 @@ validate constants. The one exception is the acc reweighter (below), the only to
 
 ## prod-base
 
-Production's ratings (`8fdeafc`, the 2026-12-19 dump's, with RatingAPI `089f26e`, Analyzer `47372b4`, Parser `e600595`) and
+Production's ratings (`8fdeafc`, the 2026-12-19 dump's, with RatingAPI `757d5d9`, Analyzer `e3b5ec5`, Parser `aa9a24d`) and
 these from dev-cleanup, which don't change the ratings. The rating changes of the dev-cleanup sections below (Acc AI models,
 corrections, curves, miss cost, OneSaber corrections, speed weighted tech, the rating cache) are not on this branch.
 
@@ -18,6 +18,10 @@ corrections, curves, miss cost, OneSaber corrections, speed weighted tech, the r
 - `quick` rescores, `reaccai`, `accaieval` and `accaicheck` (the embedded model only: the `ACCAI_MODEL` override is in RatingAPI
   after production's).
 - The acc reweighter centered on the maps around each map's stars instead of its star range.
+- RatingAPI `757d5d9` (`prod-njs`, 2027-01-02): `089f26e` with Analyzer back to `e3b5ec5`, production's parity model trained with the
+  NJS. `089f26e` pinned `47372b4`, whose parity model doesn't use the NJS, so prod-base didn't rate like production.
+- Goal 2 weighted as in the player's total pp, with Good / Watch 0.2 / 0.1 fitted on Prod without the acc reweighter.
+- Databases: Prod `db-20261109002953-6383` and Prod (AR) `db-20261109003033-3939`, both on S3.
 - Worth for the highest star maps (`Fit.CeilingPlayers` 100).
 - Clicking a dot on the score graphs opens its leaderboard.
 - `global.json` pins the .NET 9 SDK: .NET 11's Razor doesn't compile the Balance Goals page.
