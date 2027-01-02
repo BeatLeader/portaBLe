@@ -21,6 +21,31 @@ public class BalancePoint
     public BalanceStats Balance { get; set; } = new();
     public BalanceSummary Summary { get; set; } = new();
     public List<BandPoint> Bands { get; set; } = new();
+    public AccShortfall Shortfall { get; set; } = new();
+}
+
+// Each map's top 10 nomod accuracies against the effective acc its acc rating uses, in points (BalanceMetrics.Shortfall)
+public class AccShortfall
+{
+    public int Maps { get; set; }
+    // Median over all maps: what the acc offset absorbs
+    public double Median { get; set; }
+    public List<ShortfallGroup> ByStars { get; set; } = new();
+    public List<ShortfallGroup> ByPeakEbpm { get; set; } = new();
+    public List<ShortfallGroup> ByPass { get; set; } = new();
+    public List<ShortfallGroup> ByPredictedAcc { get; set; } = new();
+    // Groups whose median is off the overall one by more than the tolerance
+    public List<string> Inconsistencies { get; set; } = new();
+}
+
+public class ShortfallGroup
+{
+    public string Name { get; set; } = "";
+    public int Maps { get; set; }
+    public double Median { get; set; }
+    public double Mean { get; set; }
+    // Median minus the overall median
+    public double Offset { get; set; }
 }
 
 public class BalanceSummary
@@ -90,6 +115,11 @@ public class BalanceStats
     public double PassShareSlope { get; set; }
     public double AccShareSlope { get; set; }
     public double TechShareSlope { get; set; }
+    // The tech slope with worth fit on each rank band's players alone, and their average (the tuner's TechWeight target
+    // when BalanceTuner.TechByRank): the overall worth is a P75 that players ranked lower dominate, so a tech fix for the
+    // top players' shortfall can look like an overpay there
+    public List<RankTechSlope> TechShareSlopeByRank { get; set; } = new();
+    public double TechShareSlopeRanked { get; set; }
     public double PredictedAccSlope { get; set; }
     // Worth of the top 20% of maps minus the bottom 20%, by predicted acc / pass share / tech share (0 = balanced)
     public double PredictedAccGap { get; set; }
@@ -98,6 +128,9 @@ public class BalanceStats
     // OneSaber maps' average worth minus Standard maps' of the same stars (0 = balanced)
     public int OneSaberMaps { get; set; }
     public double OneSaberGap { get; set; }
+    // Maps of HighEbpm peak ebpm and more against other maps of the same stars
+    public int HighEbpmMaps { get; set; }
+    public double HighEbpmGap { get; set; }
     // Typical distance of a map's worth from what maps of its stars average (lower = more even)
     public double WorthSpread { get; set; }
     // Where the top 1000 players' weighted pp comes from
@@ -105,6 +138,13 @@ public class BalanceStats
     public double Top1000AccShare { get; set; }
     public double Top1000TechShare { get; set; }
     public List<MapTypeWorth> ByType { get; set; } = new();
+}
+
+public class RankTechSlope
+{
+    public string Ranks { get; set; } = "";
+    public int Maps { get; set; }
+    public double Slope { get; set; }
 }
 
 public class MapTypeWorth

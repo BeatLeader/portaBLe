@@ -80,6 +80,7 @@ public static class RatingsTransform
         Curve = lb.Curve,
         HitDistance = lb.HitDistance,
         HardSwingRatio = lb.HardSwingRatio,
+        PeakEbpm = lb.PeakEbpm,
         PassRating = pass,
         TechRating = tech,
         AccRating = acc,
@@ -99,12 +100,20 @@ public static class RatingsTransform
         var data = Apply(source, from, to);
         var e = Evaluation.Of(data);
         var worth = WorthMeasure.OfMaps(data, e, out var bandMeans);
+        var balance = BalanceMetrics.Measure(data, e, worth);
+        if (BalanceTuner.TechByRank)
+        {
+            balance.TechShareSlopeByRank = BalanceMetrics.TechSlopeByRank(data, e);
+            balance.TechShareSlopeRanked = balance.TechShareSlopeByRank.Count > 0
+                ? balance.TechShareSlopeByRank.Average(r => r.Slope) : balance.TechShareSlope;
+        }
         return new BalancePoint
         {
             Constants = to.Clone(),
-            Balance = BalanceMetrics.Measure(data, e, worth),
+            Balance = balance,
             Summary = BalanceMetrics.Summarize(data, e, reference),
             Bands = BalanceMetrics.Bands(data, e, reference, bandMeans),
+            Shortfall = BalanceMetrics.Shortfall(data, to),
         };
     });
 

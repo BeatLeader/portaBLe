@@ -19,8 +19,10 @@ public static class RatingsRefresh
     private static readonly string[] RatedModifiers = { "none", "SS", "FS", "SFS" };
 
     // Rates every leaderboard again (Analyzer and Acc AI, about 10 minutes). keepAccReweight: applies the acc reweighter's stored
-    // multipliers to the new acc ratings. Otherwise they're cleared: raw ratings.
-    public static async Task Rerate(AppContext dbContext, bool keepAccReweight)
+    // multipliers to the new acc ratings. Otherwise they're cleared: raw ratings. accAiOnly: stores only what follows from the
+    // Acc AI (predicted acc, acc rating, curve, stars, breakdowns) and keeps the stored Analyzer values (pass, tech, map
+    // statistics...), after a change to the Acc AI alone.
+    public static async Task Rerate(AppContext dbContext, bool keepAccReweight, bool accAiOnly = false)
     {
         var leaderboards = await dbContext.Leaderboards.Include(lb => lb.ModifiersRating).ToListAsync();
         Console.WriteLine($"Rating {leaderboards.Count} leaderboards");
@@ -35,7 +37,8 @@ public static class RatingsRefresh
                 var map = MapFiles.Load(lb) ?? throw new InvalidOperationException("no such map or difficulty");
                 var results = MapRater.Rate(map, RatedModifiers);
                 if (!keepAccReweight) lb.AccReweight = 0;
-                Store(lb, results);
+                if (accAiOnly) StoreAccAi(lb, results);
+                else Store(lb, results);
                 foreach (var (modifier, result) in results)
                 {
                     if (result.Breakdown != null) breakdowns.Add(MapBreakdown.Encode($"{lb.Id}/{modifier}", result.Breakdown));
@@ -88,6 +91,27 @@ public static class RatingsRefresh
         lb.LinearPercent = (float)map.LinearPercentage;
         lb.PeakEbpm = (float)map.PeakEbpm;
         StoreStatistics(lb, map.Statistics);
+    }
+
+    // Store without the Analyzer's values: the new acc ratings, curves and predicted acc next to the stored pass and tech
+    private static void StoreAccAi(Leaderboard lb, Dictionary<string, RatingResult> results)
+    {
+        var nomod = results["none"];
+        lb.PredictedAcc = (float)nomod.PredictedAcc;
+        lb.AccRating = Reweighted(lb, (float)nomod.AccRating);
+        lb.Curve = AccCurve.ToVectors(nomod.PointList);
+        foreach (var (stored, ratingApi) in Modifiers)
+        {
+            var result = results[ratingApi];
+            var kept = RatingMath.SpeedRatings(lb.ModifiersRating!, stored, null)!.Value;
+            RatingMath.SetSpeedRatings(lb.ModifiersRating!, stored, kept with
+            {
+                AccRating = Reweighted(lb, (float)result.AccRating),
+                Curve = AccCurve.ToVectors(result.PointList),
+                PredictedAcc = (float)result.PredictedAcc,
+            });
+        }
+        RatingMath.SetStars(lb);
     }
 
     private static void StoreStatistics(Leaderboard lb, Analyzer.BeatmapScanner.Data.Statistics statistics)

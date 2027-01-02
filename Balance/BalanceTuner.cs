@@ -19,6 +19,9 @@ public static class BalanceTuner
     // of its range for a negligible gain
     public static double TargetTolerance { get; set; } = 0.01;
     public static double MinResponse { get; set; } = 0.01;
+    // TechWeight balances the average of the tech slopes fit on each rank band's players (BalanceMetrics.TechSlopeByRank)
+    // instead of the overall one, which players ranked lower dominate. Costs 4 more worth fits per candidate.
+    public static bool TechByRank { get; set; } = true;
 
     private const int MinOneSaberMaps = 10;   // under: the OneSaber nerf isn't tuned
 
@@ -40,6 +43,7 @@ public static class BalanceTuner
         };
         result.Current = RatingsTransform.Measure(data, ratedWith, ratedWith, reference);
         Console.WriteLine($"Balance tuning: in code: {BalanceMetrics.Describe(result.Current.Balance)}");
+        Console.WriteLine($"Balance tuning: in code: {BalanceMetrics.Describe(result.Current.Shortfall)}");
 
         var best = ratedWith.Clone();
         for (int round = 1; round <= rounds; round++)
@@ -82,6 +86,7 @@ public static class BalanceTuner
         result.SuggestedConstants = best;
         result.Suggested = RatingsTransform.Measure(data, ratedWith, best, reference);
         Console.WriteLine($"Balance tuning: suggested {best}: {BalanceMetrics.Describe(result.Suggested.Balance)}");
+        Console.WriteLine($"Balance tuning: suggested: {BalanceMetrics.Describe(result.Suggested.Shortfall)}");
 
         var path = Path.Combine(webRootPath, FileName);
         await File.WriteAllTextAsync(path, JsonSerializer.Serialize(result, JsonOptions));
@@ -124,9 +129,9 @@ public static class BalanceTuner
         new Knob
         {
             Name = nameof(RatingConstants.TechWeight),
-            TargetLabel = "Worth change per +10% tech pp share",
+            TargetLabel = "Worth change per +10% tech pp share (average of rank bands)",
             Get = c => c.TechWeight, Set = (c, v) => c.TechWeight = v,
-            Target = b => b.TechShareSlope,
+            Target = b => TechByRank ? b.TechShareSlopeRanked : b.TechShareSlope,
             Grid = (center, round) => Relative(center, round, 0.1),
         },
         new Knob
@@ -154,7 +159,7 @@ public static class BalanceTuner
         if (finite.Count == 0) return null;
         var atCurrent = finite.OrderBy(p => Math.Abs(p.Value - current)).First();
         if (Math.Abs(atCurrent.Target) <= TargetTolerance)
-            return FormattableString.Invariant($"within tolerance, {atCurrent.Target:+0.000;-0.000}");
+            return $"within tolerance, {BalanceMetrics.Signed(atCurrent.Target)}";
         double response = finite.Max(p => p.Target) - finite.Min(p => p.Target);
         if (response < MinResponse)
             return FormattableString.Invariant($"barely reacts, {response:0.000} over the range tried");

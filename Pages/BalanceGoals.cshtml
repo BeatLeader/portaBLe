@@ -1,0 +1,627 @@
+@page
+@using portaBLe.Balance
+@using Microsoft.AspNetCore.Html
+@using static portaBLe.Pages.BalanceGoalsModel
+@model BalanceGoalsModel
+@{
+    ViewData["Title"] = "Balance Goals";
+    var r1 = Model.Report1;
+    var r2 = Model.Report2;
+    bool two = Model.Compare;
+
+    IHtmlContent Badge(Status status) => new HtmlString(status switch
+    {
+        Status.Good => "<span class=\"badge bg-success\">Good</span>",
+        Status.Watch => "<span class=\"badge bg-warning text-dark\">Watch</span>",
+        Status.Off => "<span class=\"badge bg-danger\">Off</span>",
+        _ => "<span class=\"badge bg-secondary\">n/a</span>",
+    });
+
+    string Css(Status status) => status switch
+    {
+        Status.Good => "text-success",
+        Status.Watch => "text-warning-emphasis fw-bold",
+        Status.Off => "text-danger fw-bold",
+        _ => "text-muted",
+    };
+
+    // A value, coloured by its status
+    IHtmlContent Value(double? value, string format, Status status, string suffix = "") =>
+        value is double v && double.IsFinite(v)
+            ? new HtmlString($"<span class=\"{Css(status)}\">{v.ToString(format)}{suffix}</span>")
+            : new HtmlString("<span class=\"text-muted\">–</span>");
+
+    // A plain number, no judgement
+    IHtmlContent Plain(double? value, string format, string suffix = "") =>
+        new HtmlString(value is double v && double.IsFinite(v) ? v.ToString(format) + suffix : "<span class=\"text-muted\">–</span>");
+
+    const string Signed = "+0.0;-0.0;0.0";
+    const string Signed2 = "+0.00;-0.00;0.00";
+}
+
+<h2>Balance Goals</h2>
+
+<p>
+    This page checks whether the pp system is <b>fair</b>: whatever maps you choose to play, the same skill should earn about the same pp.
+    Each goal below asks one question, answered from the real scores of the database. <span class="badge bg-success">Good</span> means
+    the goal is met, <span class="badge bg-warning text-dark">Watch</span> means it's a little off, <span class="badge bg-danger">Off</span>
+    means it needs fixing. Pick two databases to compare them side by side (for example before and after a change).
+</p>
+
+<form method="get" class="mb-3">
+    <div class="row">
+        <div class="col-md-5">
+            <label for="db1" class="form-label">Database 1</label>
+            <select name="db1" id="db1" class="form-control" onchange="this.form.submit()">
+                @foreach (var db in Model.AllDatabases)
+                {
+                    <option value="@db.FileName" selected="@(Model.Database1 == db.FileName)">@db.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-5">
+            <label for="db2" class="form-label">Database 2 (to compare, optional)</label>
+            <select name="db2" id="db2" class="form-control" onchange="this.form.submit()">
+                @foreach (var db in Model.AllDatabases)
+                {
+                    <option value="@db.FileName" selected="@(Model.Database2 == db.FileName)">@db.Name</option>
+                }
+            </select>
+        </div>
+    </div>
+</form>
+
+@foreach (var (name, report) in new[] { (Model.Name1, r1), (Model.Name2, r2) })
+{
+    if (report == null)
+    {
+        <div class="alert alert-warning">@name has no balance goals yet: run the <code>goals</code> command on it (or <code>rescore</code>).</div>
+    }
+}
+
+@if (r1 != null)
+{
+    var verdicts = new (string Goal, string Question, Func<BalanceGoals.Report, Verdict> Check, string Anchor)[]
+    {
+        ("1. Every map is useful", "Does every map count in some players' best scores?", MapUse, "use"),
+        ("2. Harder maps pay more", "Do players earn more pp on harder maps?", Progression, "progression"),
+        ("3. Same top scores on every kind of map", "Do tech, acc, pass and speed maps let their specialists reach the same pp?", KindCeiling, "kinds"),
+        ("4. Every accuracy paid fairly", "Is a play as far from the expected acc worth the same on every kind of map?", Levels, "levels"),
+        ("5. Each map's curve is right", "Does each map pay top players and average players the same way?", Curve, "curve"),
+        ("6. A flat ceiling from 6 stars", "Would the world's best score pay the same on every map from 6 stars, and less on easier ones?", Elite, "elite"),
+        ("7. Speed modifiers paid fairly", "Does an SS, FS or SF play pay what a normal speed play of the same difficulty does?", Speed, "speed"),
+        ("8. Pass and tech make up for the Acc AI", "Are fast and technical maps, which the Acc AI may predict too easy, paid like the others?", Compensation, "compensation"),
+    };
+
+    <h4 class="mt-4">Summary</h4>
+    <table class="table table-bordered align-middle">
+        <thead class="table-light">
+            <tr><th>Goal</th><th>The question</th><th>@Model.Name1</th>@if (two) { <th>@Model.Name2</th> }</tr>
+        </thead>
+        <tbody>
+            @foreach (var v in verdicts)
+            {
+                var a = v.Check(r1);
+                var b = two ? v.Check(r2!) : null;
+                <tr>
+                    <td><a href="#@v.Anchor">@v.Goal</a></td>
+                    <td class="small">@v.Question</td>
+                    <td>@Badge(a.Status) <span class="small">@a.Result</span></td>
+                    @if (two) { <td>@Badge(b!.Status) <span class="small">@b.Result</span></td> }
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p class="small text-muted">
+        @Model.Name1: @r1.Maps maps, @r1.Scores.ToString("N0") scores, checked @(r1.Computed.ToString("yyyy-MM-dd HH:mm")) UTC.
+        @if (two) { <span>@Model.Name2: @r2!.Maps maps, @r2.Scores.ToString("N0") scores, checked @(r2.Computed.ToString("yyyy-MM-dd HH:mm")) UTC.</span> }
+    </p>
+
+    @* ---- Goal 1 ---- *@
+    <h4 class="mt-5" id="use">1. Every map is useful</h4>
+    <p>
+        A map is <b>useful</b> when some players count it among their @BalanceGoals.TopPlays best scores, and those players are around the map's
+        difficulty (their best scores are within @BalanceGoals.NearLevelStars stars of it). A map nobody near its level keeps in their best scores
+        pays too little for its difficulty, or nobody plays it.
+        <b>Good</b>: at most @UnusedGood% of the maps unused, <b>Watch</b>: up to @UnusedWatch%.
+    </p>
+    <table class="table table-sm table-bordered">
+        <thead class="table-light"><tr><th>Stars</th><th>Maps</th><th>Unused (@Model.Name1)</th>@if (two) { <th>Unused (@Model.Name2)</th> }
+            <th>Players who use a typical map</th></tr></thead>
+        <tbody>
+            @foreach (var a in r1.MapUse)
+            {
+                var b = two ? r2!.MapUse.FirstOrDefault(x => x.Band == a.Band) : null;
+                double ShareOf(BalanceGoals.MapUseBand? x) => x == null || x.Maps == 0 ? double.NaN : 100.0 * x.NobodyNearLevel / x.Maps;
+                <tr class="@(a.Band == "All" ? "fw-bold" : "")">
+                    <td>@a.Band</td>
+                    <td>@a.Maps</td>
+                    <td>@Value(a.NobodyNearLevel, "0", Near(ShareOf(a), UnusedGood, UnusedWatch)) <small class="text-muted">(@ShareOf(a).ToString("0.0")%)</small></td>
+                    @if (two) { <td>@Value(b?.NobodyNearLevel, "0", Near(ShareOf(b), UnusedGood, UnusedWatch))</td> }
+                    <td>@Plain(a.MedianNearLevel, "0")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <details class="mb-3">
+        <summary>The least used maps</summary>
+        <div class="row mt-2">
+            @foreach (var (name, db, report) in new[] { (Model.Name1, Model.Database1, r1), (Model.Name2, Model.Database2, r2) })
+            {
+                if (report == null || (report == r2 && !two)) continue;
+                <div class="col-lg-6">
+                    <h6>@name</h6>
+                    <table class="table table-sm">
+                        <thead><tr><th>Map</th><th>Stars</th><th>In players' best @BalanceGoals.TopPlays</th><th>Of players near its level</th></tr></thead>
+                        <tbody>
+                            @foreach (var m in report.LeastUsed)
+                            {
+                                <tr>
+                                    <td><a asp-page="/Leaderboard" asp-route-id="@m.Id" asp-route-db="@db">@m.Name</a>
+                                        <span class="text-muted small">@(m.Difficulty == "ExpertPlus" ? "Expert+" : m.Difficulty)</span></td>
+                                    <td>@m.Stars.ToString("0.00")</td><td>@m.Top20</td><td>@m.NearLevelTop20</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </details>
+
+    @* ---- Goal 2 ---- *@
+    <h4 class="mt-5" id="progression">2. Harder maps pay more</h4>
+    <p>
+        For each player, how closely their pp follows the stars of the maps they played, from 0 (harder maps pay no more) to 1 (always more).
+        The table shows the typical player of each rank range. <b>Good</b>: @ProgressionGood or more, <b>Watch</b>: @ProgressionWatch or more. Players
+        ranked past 20,000 are shown but not judged: many play only a few maps.
+    </p>
+    <table class="table table-sm table-bordered">
+        <thead class="table-light"><tr><th>Player ranks</th><th>Players</th><th>Typical player (@Model.Name1)</th>@if (two) { <th>Typical player (@Model.Name2)</th> }
+            <th>Players whose pp clearly rises</th><th>Players whose pp is flat</th><th>pp per star</th></tr></thead>
+        <tbody>
+            @foreach (var a in r1.Progression)
+            {
+                var b = two ? r2!.Progression.FirstOrDefault(x => x.Ranks == a.Ranks) : null;
+                bool judged = !a.Ranks.EndsWith("+");
+                Status S(double? x) => judged && x is double v ? AtLeast(v, ProgressionGood, ProgressionWatch) : Status.Missing;
+                <tr>
+                    <td>@a.Ranks</td>
+                    <td>@a.Players.ToString("N0")</td>
+                    <td>@Value(a.MedianCorrelation, "0.00", S(a.MedianCorrelation))</td>
+                    @if (two) { <td>@Value(b?.MedianCorrelation, "0.00", S(b?.MedianCorrelation))</td> }
+                    <td>@Plain(a.ShareAbove05 * 100, "0", "%")</td>
+                    <td>@Plain(a.ShareBelow02 * 100, "0", "%")</td>
+                    <td>@Plain(a.MedianPpPerStar, "0")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    @* ---- Goal 3, kinds ---- *@
+    <h4 class="mt-5" id="kinds">3. Same top scores on every kind of map</h4>
+    <p>
+        Maps of @BalanceGoals.KindMinStars+ stars are sorted into kinds by where their pp comes from (the top @((BalanceGoals.KindShare * 100).ToString("0"))% by tech,
+        acc or pass pp, and the fastest). The best players of each kind, with their @BalanceGoals.CeilingPlays best scores on it, are compared with the
+        same players' scores on as many random maps of the same stars. Positive: that kind pays its specialists more than other maps.
+        <b>Good</b>: within @KindGood%, <b>Watch</b>: within @KindWatch%.
+    </p>
+    <table class="table table-sm table-bordered">
+        <thead class="table-light"><tr><th>Kind</th><th>Maps</th><th>Best 10 players (@Model.Name1)</th><th>100th best player</th>
+            @if (two) { <th>Best 10 players (@Model.Name2)</th><th>100th best player</th> }</tr></thead>
+        <tbody>
+            @foreach (var a in r1.KindCeilings)
+            {
+                var b = two ? r2!.KindCeilings.FirstOrDefault(x => x.Kind == a.Kind) : null;
+                bool judged = Kinds(r1).Contains(a);
+                IHtmlContent G(double v, double reference)
+                {
+                    double gap = KindGap(v, reference);
+                    return judged ? Value(gap, Signed, Near(gap, KindGood, KindWatch), "%") : Plain(gap, Signed, "%");
+                }
+                <tr>
+                    <td>@a.Kind <small class="text-muted">(@a.Rule)</small></td>
+                    <td>@a.Maps</td>
+                    <td>@G(a.TopSpecialists, a.SameCountTop)</td>
+                    <td>@G(a.Specialist100, a.SameCount100)</td>
+                    @if (two && b != null) { <td>@G(b.TopSpecialists, b.SameCountTop)</td><td>@G(b.Specialist100, b.SameCount100)</td> }
+                </tr>
+            }
+        </tbody>
+    </table>
+    <p class="small text-muted">The last two rows are references, not judged: "None of these" should be near 0%, and all @BalanceGoals.KindMinStars+ star maps are 0% by definition.</p>
+
+    @* ---- Goal 4 ---- *@
+    <h4 class="mt-5" id="levels">4. Every accuracy paid fairly</h4>
+    <p>
+        Plays on @BalanceGoals.LevelMinStars+ star maps by players ranked 1 to @BalanceGoals.LevelMaxRank.ToString("N0"), measured against each player's own
+        @(BalanceGoals.LevelPlay)th best score. Plays are grouped by how far they are from the map's expected acc: the error ratio, the play's
+        error (100% - acc) over the expected one (the Acc AI's predicted acc, less the miss cost on the hardest maps). 0.8x: 20% fewer mistakes
+        than expected. For each kind of map and error ratio: how much its better plays (90th percentile) pay compared with all maps at the same
+        ratio and the same stars. A kind that pays less at some level only, for example weaker plays on tech maps, shows here.
+        <b>Good</b>: within @LevelGood%, <b>Watch</b>: within @LevelWatch%. –: fewer than @LevelMinScores.ToString("N0") plays.
+    </p>
+    var levelKinds = r1.Levels.Select(l => l.Kind).Distinct().SkipLast(1).ToList();
+    @foreach (var (name, report) in new[] { (Model.Name1, r1), (Model.Name2, r2) })
+    {
+        if (report == null || (report == r2 && !two)) continue;
+        var accuracies = report.Levels.Select(l => l.Accuracy).Distinct().ToList();
+        <h6>@name</h6>
+        <table class="table table-sm table-bordered">
+            <thead class="table-light"><tr><th>Kind</th>@foreach (var acc in accuracies) { <th>@acc</th> }</tr></thead>
+            <tbody>
+                @foreach (var kind in levelKinds)
+                {
+                    <tr>
+                        <td>@kind</td>
+                        @foreach (var acc in accuracies)
+                        {
+                            double gap = LevelGap(report, kind, acc);
+                            <td>@Value(gap, Signed, Near(gap, LevelGood, LevelWatch), "%")</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    @* ---- Goal 5 ---- *@
+    <h4 class="mt-5" id="curve">5. Each map's curve is right</h4>
+    @if (r1.Curve is not CurveCheck.Report c1)
+    {
+        <p class="text-muted">Not computed for @Model.Name1: run the <code>goals</code> command on it again.</p>
+    }
+    else
+    {
+        var c2 = two ? r2!.Curve : null;
+        <p>
+            Every map turns accuracy into pp with its own curve. Two checks of whether the curves are right, for groups of maps (by stars, by
+            how easy they are to acc, by how many sliders, by length and by kind):
+        </p>
+        <ul>
+            <li><b>Top players against the prediction</b>: how much the top 1,000 players' best accuracy on these maps is above (+) or under (−) the
+                accuracy the map expects (the Acc AI's prediction, a full combo's, less the miss cost the rating allows on the hardest maps),
+                compared with all maps, in accuracy points. Under 0, the best players can't reach what the map is rated
+                for, so it pays them less than its stars say. <b>Good</b>: within @CurveCheck.LevelTolerance points.</li>
+            <li><b>Top players against the rest</b>: what these maps pay the top 1,000 players compared with players ranked 1,001 to 20,000, each
+                against maps of the same stars. Positive: the curve favours the top players on these maps (too steep at the top); negative: it
+                favours lower ranks. <b>Good</b>: within @((CurveCheck.ShapeTolerance * 100).ToString("0"))%.</li>
+        </ul>
+        <p class="small text-muted">A value is only marked off when it's past the limit and clearly more than chance (twice its margin of error, the ±).</p>
+        @if (c1.SimulatedMaps > 0)
+        {
+            <p class="small">
+                <b>Simulated scores.</b> The hardest maps (predicted under 96%) have few scores, and many are still unpeaked: they keep rising
+                for months after the map is ranked. So for @c1.StablePlayers top players whose accuracy falls steadily with the difficulty, the
+                check also uses the score their trend says they would get on the @c1.SimulatedMaps hardest maps they've played, when it's better than
+                their real one. The <span class="text-muted">grey</span> value under a group is the same check with real scores only.
+            </p>
+        }
+        Microsoft.AspNetCore.Html.IHtmlContent RealOnly(CurveCheck.Group x) =>
+            double.IsFinite(x.LevelGapActual) && Math.Abs(x.LevelGapActual - x.LevelGap) >= 0.005
+                ? new Microsoft.AspNetCore.Html.HtmlString($"<br><small class=\"text-muted\" title=\"real scores only\">{x.LevelGapActual.ToString(Signed2, System.Globalization.CultureInfo.InvariantCulture)}</small>")
+                : Microsoft.AspNetCore.Html.HtmlString.Empty;
+        Status S5(bool flag, double value) => !double.IsFinite(value) ? Status.Missing : flag ? Status.Off : Status.Good;
+        <table class="table table-sm table-bordered">
+            <thead class="table-light">
+                <tr><th rowspan="2">Maps</th><th colspan="@(two ? 3 : 2)">Top players against the prediction (points)</th>
+                    <th colspan="@(two ? 3 : 2)">Top players against the rest (%)</th></tr>
+                <tr><th>@Model.Name1</th>@if (two) { <th>@Model.Name2</th> }<th class="small">±</th>
+                    <th>@Model.Name1</th>@if (two) { <th>@Model.Name2</th> }<th class="small">±</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var g in c1.Groups)
+                {
+                    var o = c2?.Groups.FirstOrDefault(x => x.Feature == g.Feature && x.Name == g.Name);
+                    <tr class="@(g.Feature == "All" ? "fw-bold" : "")">
+                        <td>@g.Feature: @g.Name <small class="text-muted">(@g.ShapeMaps maps)</small></td>
+                        <td>@Value(g.LevelGap, Signed2, S5(g.LevelFlag, g.LevelGap))@RealOnly(g)</td>
+                        @if (two) { <td>@(o == null ? Plain(null, "0") : Value(o.LevelGap, Signed2, S5(o.LevelFlag, o.LevelGap))) @if (o != null) { @RealOnly(o) }</td> }
+                        <td class="small text-muted">@Plain(g.LevelError, "0.00")</td>
+                        <td>@Value(g.Shape * 100, Signed, S5(g.ShapeFlag, g.Shape))</td>
+                        @if (two) { <td>@(o == null ? Plain(null, "0") : Value(o.Shape * 100, Signed, S5(o.ShapeFlag, o.Shape)))</td> }
+                        <td class="small text-muted">@Plain(g.ShapeError * 100, "0.0")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <details class="mb-2">
+            <summary>What each rank range is paid, by group (@Model.Name1)</summary>
+            <p class="small text-muted mt-2">What the maps pay each rank range compared with maps of the same stars. All ranges off the same way means
+                the maps' stars are off; opposite ways means their curve is.</p>
+            <table class="table table-sm table-bordered">
+                <thead class="table-light"><tr><th>Maps</th>@foreach (var range in CurveCheck.RankRanges) { <th>Ranks @range.Name</th> }</tr></thead>
+                <tbody>
+                    @foreach (var g in c1.Groups)
+                    {
+                        <tr><td>@g.Feature: @g.Name</td>@foreach (var w in g.RankWorth) { <td>@Plain(w * 100, Signed, "%")</td> }</tr>
+                    }
+                </tbody>
+            </table>
+        </details>
+        <details class="mb-2">
+            <summary>How the top accuracy falls with the stars (@Model.Name1)</summary>
+            <table class="table table-sm table-bordered mt-2">
+                <thead class="table-light"><tr><th>Stars</th><th>Maps</th><th>Top players' accuracy</th><th>Real scores only</th><th>Predicted accuracy</th></tr></thead>
+                <tbody>
+                    @foreach (var t in c1.TopAccTrend)
+                    {
+                        <tr><td>@t.Band</td><td>@t.Maps</td><td>@t.TopAcc.ToString("0.00")%</td><td>@Plain(t.ActualTopAcc, "0.00", "%")</td><td>@t.PredictedAcc.ToString("0.00")%</td></tr>
+                    }
+                </tbody>
+            </table>
+        </details>
+        @foreach (var (title, rows) in new[] { ("The maps whose curve is furthest off", c1.WorstShape), ("The maps whose top players are furthest from the prediction", c1.WorstLevel) })
+        {
+            <details class="mb-2">
+                <summary>@title (@Model.Name1, 4 to 13 stars)</summary>
+                <table class="table table-sm table-bordered mt-2">
+                    <thead class="table-light"><tr><th>Map</th><th>Stars</th><th>Predicted</th><th>Against the prediction (points)</th>
+                        @foreach (var range in CurveCheck.RankRanges) { <th>Ranks @range.Name</th> }
+                        <th>Top against the rest</th></tr></thead>
+                    <tbody>
+                        @foreach (var m in rows)
+                        {
+                            <tr>
+                                <td><a asp-page="/Leaderboard" asp-route-id="@m.Id" asp-route-db="@Model.Database1">@m.Name</a> <small class="text-muted">@m.Difficulty</small></td>
+                                <td>@m.Stars.ToString("0.00")</td>
+                                <td>@((m.PredictedAcc * 100).ToString("0.00"))%</td>
+                                <td>@Plain(m.LevelGap, Signed2)</td>
+                                @foreach (var w in m.RankWorth) { <td>@Plain(w * 100, Signed, "%")</td> }
+                                <td>@Plain(m.Shape * 100, Signed, "%")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </details>
+        }
+    }
+
+    @* ---- Goal 6 ---- *@
+    <h4 class="mt-5" id="elite">6. A flat ceiling from 6 stars</h4>
+    @if (r1.Elite is not EliteCheck.Report e1)
+    {
+        <p class="text-muted">Not computed for @Model.Name1: run the <code>goals</code> command on it again.</p>
+    }
+    else
+    {
+        var e2 = two ? r2!.Elite : null;
+        <p>
+            What the world's best score would pay on each map, from its ratings alone. The best plays in the world make about
+            @((e1.ErrorRatio * 100).ToString("0"))% of the mistakes the Acc AI predicts for the map (for example 97.1% on a map predicted
+            95.3%, or 98.8% on one predicted 98.1%), on easy and hard maps alike. On the hardest maps the prediction is a full combo's, so
+            the mistakes are counted from it less the miss cost the rating allows. That score's pp is the <b>elite score</b>. Unlike the real
+            best scores, it doesn't depend on how many people played a map or for how long.
+        </p>
+        <ul>
+            <li><b>Good</b>: from 6 stars up, the elite score of each star range within @EliteGood% of the 6-13 star average. Easier maps are
+                stepping stones until players move on to harder ones, so under 6 stars each range should pay at least @StepGood% less (shown
+                without colour).</li>
+            <li><b>At the prediction</b>: what a top player who scores exactly the predicted accuracy gets; <b>pass + tech</b> is the part of it
+                that doesn't depend on accuracy.</li>
+        </ul>
+        <table class="table table-sm table-bordered">
+            <thead class="table-light">
+                <tr><th rowspan="2">Stars</th><th colspan="@(two ? 2 : 1)">Maps</th><th colspan="@(two ? 2 : 1)">At the prediction (pass + tech)</th>
+                    <th colspan="@(two ? 2 : 1)">Elite score</th><th colspan="@(two ? 2 : 1)">Against 6-13 stars</th></tr>
+                @if (two) { <tr>@for (int k = 0; k < 4; k++) { <th>@Model.Name1</th><th>@Model.Name2</th> }</tr> }
+            </thead>
+            <tbody>
+                @foreach (var b in e1.Bands)
+                {
+                    var o = e2?.Bands.FirstOrDefault(x => x.Name == b.Name);
+                    bool judged(EliteCheck.Report r, EliteCheck.Band x) => EliteBands(r).Contains(x);
+                    Status SE(EliteCheck.Report r, EliteCheck.Band x) => judged(r, x) ? Near(x.Gap * 100, EliteGood, EliteWatch) : Status.Missing;
+                    <tr>
+                        <td>@b.Name</td>
+                        <td>@b.Maps</td>@if (two) { <td>@(o?.Maps.ToString() ?? "–")</td> }
+                        <td>@b.AtPredicted.ToString("0") <small class="text-muted">(@b.PassTech.ToString("0"))</small></td>
+                        @if (two) { <td>@(o == null ? Plain(null, "0") : Plain(o.AtPredicted, "0")) @if (o != null) { <small class="text-muted">(@o.PassTech.ToString("0"))</small> }</td> }
+                        <td>@b.Elite.ToString("0")</td>@if (two) { <td>@Plain(o?.Elite, "0")</td> }
+                        <td>@(judged(e1, b) ? Value(b.Gap * 100, Signed, SE(e1, b), "%") : Plain(b.Gap * 100, Signed, "%"))</td>
+                        @if (two) { <td>@(o == null ? Plain(null, "0") : judged(e2!, o) ? Value(o.Gap * 100, Signed, SE(e2!, o), "%") : Plain(o.Gap * 100, Signed, "%"))</td> }
+                    </tr>
+                }
+            </tbody>
+        </table>
+        @foreach (var (name, report) in e2 != null ? new[] { (Model.Name1, e1), (Model.Name2, e2) } : new[] { (Model.Name1, e1) })
+        {
+            <details class="mb-2">
+                <summary>The best plays (@name: @report.PlaysAboveTarget above @EliteCheck.Target.ToString("0")pp, for reference)</summary>
+                <p class="small text-muted mt-2">Mistakes against the prediction: the play's share of the mistakes the Acc AI predicts for the map (with
+                    the play's speed modifier). About @((e1.ErrorRatio * 100).ToString("0"))% is the best usual; much lower, the map lets players
+                    beat its prediction by far (often very short maps).</p>
+                <table class="table table-sm table-bordered">
+                    <thead class="table-light"><tr><th>pp</th><th>Map</th><th>Stars</th><th>Notes</th><th>Modifiers</th><th>Accuracy</th><th>Predicted</th><th>Mistakes against the prediction</th></tr></thead>
+                    <tbody>
+                        @foreach (var p in report.TopPlays)
+                        {
+                            <tr><td>@p.Pp.ToString("0")</td><td>@p.Map <small class="text-muted">@p.Difficulty</small></td><td>@p.Stars.ToString("0.00")</td>
+                                <td>@p.Notes</td><td>@(string.IsNullOrEmpty(p.Modifiers) ? "–" : p.Modifiers)</td><td>@((p.Accuracy * 100).ToString("0.00"))%</td>
+                                <td>@((p.PredictedAcc * 100).ToString("0.00"))%</td><td>@Plain(p.ErrorRatio * 100, "0", "%")</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </details>
+        }
+        <details class="mb-2">
+            <summary>The maps with the highest elite score (@Model.Name1)</summary>
+            <table class="table table-sm table-bordered mt-2">
+                <thead class="table-light"><tr><th>Map</th><th>Stars</th><th>Notes</th><th>Predicted</th><th>At the prediction</th><th>Elite score</th></tr></thead>
+                <tbody>
+                    @foreach (var m in e1.TopMaps)
+                    {
+                        <tr><td><a asp-page="/Leaderboard" asp-route-id="@m.Id" asp-route-db="@Model.Database1">@m.Name</a> <small class="text-muted">@m.Difficulty</small></td>
+                            <td>@m.Stars.ToString("0.00")</td><td>@m.Notes</td><td>@((m.PredictedAcc * 100).ToString("0.00"))%</td>
+                            <td>@m.AtPredicted.ToString("0")</td><td>@m.Elite.ToString("0")</td></tr>
+                    }
+                </tbody>
+            </table>
+        </details>
+    }
+
+    @* ---- Goal 7 ---- *@
+    <h4 class="mt-5" id="speed">7. Speed modifiers paid fairly</h4>
+    @if (r1.Speed is not SpeedCheck.Report s1)
+    {
+        <p class="text-muted">Not computed for @Model.Name1: run the <code>goals</code> command on it again.</p>
+    }
+    else
+    {
+        var s2 = two ? r2!.Speed : null;
+        <p>
+            A play with a speed modifier is paid by the modifier's own ratings (its own stars). Here, the same players' modifier plays are
+            compared with their normal speed plays on maps of the same stars (worth). 0: the modifier pays what the effort is worth; below 0, a
+            player gets less from it than from a normal speed play of the same difficulty; above 0, more. Grouped by the map's normal stars.
+            <b>Good</b>: within @((SpeedCheck.Tolerance * 100).ToString("0"))%, or not clearly more than chance (twice the ±). FS and SF paying less under
+            4 stars is fine: the best players lose no accuracy with them there, so paying the same would make them free pp.
+        </p>
+        @foreach (var (name, report) in s2 != null ? new[] { (Model.Name1, s1), (Model.Name2, s2) } : new[] { (Model.Name1, s1) })
+        {
+            <h6 class="mt-3">@name</h6>
+            <table class="table table-sm table-bordered">
+                <thead class="table-light"><tr><th>Players</th><th>Modifier</th>@foreach (var g in SpeedCheck.StarGroups) { <th>@g.Name stars</th> }</tr></thead>
+                <tbody>
+                    @foreach (var group in SpeedCheck.Groups)
+                    {
+                        foreach (var mod in WorthSpeeds.Names.Skip(1))
+                        {
+                            <tr><td>@group.Name</td><td>@mod</td>
+                                @foreach (var g in SpeedCheck.StarGroups)
+                                {
+                                    var c = report.Worth.FirstOrDefault(x => x.Group == group.Name && x.Modifier == mod && x.Stars == g.Name);
+                                    <td>@if (c == null) { @Plain(null, "0") } else { @Value(c.Value * 100, Signed, c.Flag && !SpeedCheck.Excused(c) ? Status.Off : Status.Good, "%") <small class="text-muted">±@((c.Error * 100).ToString("0.0")) (@c.Maps)</small> }</td>
+                                }
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        }
+        @if (s1.Predictions is { } preds)
+        {
+            <p class="mt-3">
+                <b>The Acc AI's modifier predictions.</b> On maps with both, how much accuracy the top 1,000 players' 5 best plays lose with the
+                modifier, against what the Acc AI predicts, in points. <b>Missed by</b> below 0: players lose more than predicted. Off past
+                @SpeedCheck.PredictionTolerance points and twice the ±. Only players who pick the modifier play it, so this leans negative.
+            </p>
+            <table class="table table-sm table-bordered">
+                <thead class="table-light"><tr><th>Modifier</th><th>Stars</th><th>Maps</th><th>Acc lost, actual</th><th>Acc lost, predicted</th><th>Missed by</th></tr></thead>
+                <tbody>
+                    @foreach (var p in preds)
+                    {
+                        <tr><td>@p.Modifier</td><td>@p.Stars</td><td>@p.Maps</td><td>@Plain(p.Actual, Signed2)</td><td>@Plain(p.Predicted, Signed2)</td>
+                            <td>@Value(p.Miss, Signed2, p.Flag ? Status.Off : Status.Good) <small class="text-muted">±@p.Error.ToString("0.00")</small></td></tr>
+                    }
+                </tbody>
+            </table>
+        }
+        @if (s1.Tails is { } tails)
+        {
+            <p class="mt-3">
+                <b>The very top plays.</b> Each modifier's share of the highest plays, against its share of the top @SpeedCheck.TailPlayers players'
+                plays. Where the Acc AI rates a modifier too hard on some maps, the best players find them and those plays fill the top. Off at
+                twice its share (5 plays or more).
+            </p>
+            <table class="table table-sm table-bordered">
+                <thead class="table-light"><tr><th>Modifier</th><th>Of the top @SpeedCheck.TailPlayers players' plays</th>
+                    @foreach (int k in SpeedCheck.TailPlays) { <th>Of the best @k plays</th> }</tr></thead>
+                <tbody>
+                    @foreach (var mod in WorthSpeeds.Names.Skip(1))
+                    {
+                        var row = tails.Where(t => t.Modifier == mod).ToList();
+                        <tr><td>@mod</td><td>@((row.FirstOrDefault()?.BaseShare ?? double.NaN).ToString("0.0"))%</td>
+                            @foreach (int k in SpeedCheck.TailPlays)
+                            {
+                                var t = row.FirstOrDefault(x => x.Plays == k);
+                                <td>@(t == null ? Plain(null, "0") : Value(t.Share, "0.0", t.Flag ? Status.Off : Status.Good, "%")) @if (t != null) { <small class="text-muted">(@t.Count)</small> }</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        <details class="mb-2">
+            <summary>How much players use the modifiers, and the top players' best plays (@Model.Name1)</summary>
+            <p class="small text-muted mt-2">The share of the players' best 20 plays with the modifier, against the share of all their plays. Higher:
+                players go to the modifier for pp.</p>
+            <table class="table table-sm table-bordered">
+                <thead class="table-light"><tr><th>Players</th><th>Modifier</th><th>Of the best 20 plays</th><th>Of all plays</th></tr></thead>
+                <tbody>
+                    @foreach (var u in s1.Uses)
+                    {
+                        <tr><td>@u.Ranks</td><td>@u.Modifier</td><td>@u.BestShare.ToString("0.0")%</td><td>@u.AllShare.ToString("0.0")%</td></tr>
+                    }
+                </tbody>
+            </table>
+            <p class="small text-muted">On maps with both, the top 1,000 players' 5 best plays with the modifier against their 5 best at normal speed, in pp.
+                Only the players who pick the modifier play it, so it's a hint, not a measure.</p>
+            <table class="table table-sm table-bordered">
+                <thead class="table-light"><tr><th>Modifier</th>@foreach (var g in SpeedCheck.StarGroups) { <th>@g.Name stars</th> }</tr></thead>
+                <tbody>
+                    @foreach (var mod in WorthSpeeds.Names.Skip(1))
+                    {
+                        <tr><td>@mod</td>
+                            @foreach (var g in SpeedCheck.StarGroups)
+                            {
+                                var c = s1.TopPlays.FirstOrDefault(x => x.Modifier == mod && x.Stars == g.Name);
+                                <td>@(c == null ? Plain(null, "0") : Plain(c.Value * 100, Signed, "%")) @if (c != null) { <small class="text-muted">(@c.Maps)</small> }</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </details>
+    }
+
+    @* ---- Goal 8 ---- *@
+    <h4 class="mt-5" id="compensation">8. Pass and tech make up for the Acc AI</h4>
+    @if (r1.Curve?.Compensations is not { } k1)
+    {
+        <p class="text-muted">Not computed for @Model.Name1: run the <code>goals</code> command on it again.</p>
+    }
+    else
+    {
+        var k2 = two ? r2!.Curve?.Compensations : null;
+        <p>
+            The Acc AI can predict fast and technical maps too easy: their top players then fall short of the predicted accuracy and get less
+            acc pp. The pass and tech ratings are meant to give it back. Maps of 4 to 13 stars are compared with maps the Acc AI rates as hard
+            to acc (predicted within the same half point) that are slower or less technical: the 20% with the highest and lowest pass rating,
+            tech rating and peak ebpm.
+        </p>
+        <ul>
+            <li><b>Top players against the prediction</b>: as in goal 5, in points. Below 0, the Acc AI predicted these maps too easy.</li>
+            <li><b>Acc pp from it</b> and <b>more pass + tech pp</b>: against maps of the same stars, in % of the map's pp. The pass and tech
+                part should make up for the acc part.</li>
+            <li><b>Worth</b>: what the maps actually pay ranks 1-1,000 and 1,001-20,000 against maps of the same stars. <b>Good</b>: within
+                @((CurveCheck.ShapeTolerance * 100).ToString("0"))%, or not clearly more than chance (twice the ±).</li>
+        </ul>
+        @foreach (var (name, rows) in k2 != null ? new[] { (Model.Name1, k1), (Model.Name2, k2) } : new[] { (Model.Name1, k1) })
+        {
+            <h6 class="mt-3">@name</h6>
+            <table class="table table-sm table-bordered">
+                <thead class="table-light"><tr><th>Maps</th><th>Top players against the prediction</th><th>Acc pp from it</th><th>More pass + tech pp</th>
+                    <th>Worth, ranks 1-1,000</th><th>Worth, ranks 1,001-20,000</th></tr></thead>
+                <tbody>
+                    @foreach (var g in rows)
+                    {
+                        Status SC(double v, double error) => Math.Abs(v) > CurveCheck.ShapeTolerance && Math.Abs(Math.Log(1 + v)) > 2 * error ? Status.Off : Status.Good;
+                        <tr class="@(g.Group.StartsWith("All") ? "fw-bold" : "")">
+                            <td>@g.Group <small class="text-muted">(@g.Maps maps)</small></td>
+                            <td>@Plain(g.AccGap, Signed2)</td>
+                            <td>@Plain(g.AccPp, Signed, "%")</td>
+                            <td>@Plain(g.PassTechPp, Signed, "%")</td>
+                            <td>@Value(g.TopWorth * 100, Signed, SC(g.TopWorth, g.TopError), "%") <small class="text-muted">±@((g.TopError * 100).ToString("0.0"))</small></td>
+                            <td>@Value(g.LowerWorth * 100, Signed, SC(g.LowerWorth, g.LowerError), "%") <small class="text-muted">±@((g.LowerError * 100).ToString("0.0"))</small></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+
+    <p class="small text-muted mt-5">
+        How each check is computed, and why: <code>docs/balance-goals.md</code>. Worth, on the Worth pages, compares each map with maps of its own
+        stars; these checks look at what worth can't see.
+    </p>
+}

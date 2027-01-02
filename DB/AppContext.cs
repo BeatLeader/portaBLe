@@ -13,6 +13,7 @@ public class AppContext : DbContext
     public DbSet<DB.ModifiersRating> ModifiersRating { get; set; }
     public DbSet<DB.Stats> Stats { get; set; }
     public DbSet<DB.LeaderboardBreakdown> LeaderboardBreakdowns { get; set; }
+    public DbSet<DB.BalanceGoalsReport> BalanceGoalsReports { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) => DB.CurveModelConfig.Apply(modelBuilder);
 }

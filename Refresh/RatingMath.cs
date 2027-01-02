@@ -99,4 +99,8 @@ public static class RatingMath
     // A map's stored curve
     public static List<Vector2> CurveOf(double predictedAcc, double sliderShare, int noteCount, double noteSpan) =>
         AccCurve.ToVectors(AccCurve.Build(new CurveInputs(predictedAcc, sliderShare, noteCount, noteSpan)));
+
+    // The acc the balance checks measure players against: the predicted acc (a full combo's). Production's acc rating has no miss
+    // cost, so nothing comes off it.
+    public static float ExpectedAcc(Leaderboard lb) => lb.PredictedAcc;
 }

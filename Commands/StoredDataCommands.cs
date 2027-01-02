@@ -18,6 +18,7 @@ public static class StoredDataCommands
         new("balancemetrics", new[] { Argument.Database }, "The Balance view of the Leaderboards page and the empirical stars", On(StoreBalanceMetrics)) { ChangesDatabase = true },
         new("styles", new[] { Argument.Database }, "The players' styles", On(PlayerStyles.StoreAsync)) { ChangesDatabase = true },
         new("stats", new[] { Argument.Database }, "The statistics of the Database Metrics page", On(StatsRefresh.Run)) { ChangesDatabase = true },
+        new("goals", new[] { Argument.Database }, "The checks of the Balance Goals page (docs/balance-goals.md)", On(BalanceGoalsRefresh.Run)) { ChangesDatabase = true },
     };
 
     private static Func<CommandArguments, Task> On(Func<AppContext, Task> refresh) => async args =>
